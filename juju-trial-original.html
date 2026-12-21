@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RPG • Original 2015 Prototype</title>
+<style>
+*{box-sizing:border-box}body{background:#171915;color:#e5e5db;margin:0;font-family:Arial,sans-serif}main{max-width:940px;margin:auto;padding:20px 12px}header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0 0 5px}.tag{font-size:11px;letter-spacing:.14em;color:#b8c99e;text-transform:uppercase}p{font-size:13px;color:#bcc3b7;line-height:1.5;margin:7px 0 12px}.display{position:relative;max-width:800px;margin:auto;border:3px inset #8d8d80;background:black;box-shadow:0 6px 18px #0008}canvas{display:block;width:100%;height:auto;aspect-ratio:4/3;image-rendering:pixelated;touch-action:none}nav{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap}.btn,.touch button{font:inherit;color:#eee;background:#43483e;padding:8px 12px;border:1px solid #818a75;border-radius:3px;min-height:40px;touch-action:none;cursor:pointer}a.btn{text-decoration:none}.touch{display:flex;align-items:center;justify-content:space-between;gap:12px;user-select:none;margin:auto;width:min(100%,800px);margin-top:12px}.dpad{display:grid;grid-template-columns:repeat(3,45px);gap:3px}.dpad button{padding:4px;min-height:40px;font-size:20px}.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}.spell{font-size:16px!important;font-weight:bold;padding:19px!important;background:#813b1c!important}button:focus-visible,a:focus-visible{outline:3px solid #c6dd82}#state{min-width:200px;font-size:13px;color:#e6d8a7}
+</style></head>
+<body><main><header><div><div class="tag">Original / archival browser edition</div><h1>RPG — 2015</h1></div><div class="tag">One-room test prototype</div></header>
+<p>Explore the original forest room. WASD to move one direction at a time, J to cast a fireball, R to reset. Health and magic are limited as in the archived prototype.</p>
+<div class="display"><canvas id="game" width="640" height="480" tabindex="0" aria-label="Original RPG game map and HUD"></canvas></div>
+<nav><span id="state" role="status">Explore the forest.</span><button class="btn" id="reset">Reset (R)</button><button class="btn" id="pause">Pause</button></nav>
+<div class="touch" aria-label="Touch movement and spell controls"><div class="dpad"><button class="up" data-key="w" aria-label="Up">▲</button><button class="left" data-key="a" aria-label="Left">◀</button><button class="down" data-key="s" aria-label="Down">▼</button><button class="right" data-key="d" aria-label="Right">▶</button></div><button class="spell" data-key="j">Fireball (J)</button></div>
+<p>Original map, controls and combat values; imagery is a newly drawn vintage-style substitute for missing and unverified artwork. This test room never had a story or final level. There is no added objective or mana regeneration: reset to start a new run.</p></main>
+<script>
+'use strict';
+// Position data transcribed verbatim from test_room.room.gmx (16 Nov 2015).
+const PLACEMENTS=[["grass_path",576,176],["grass_path",544,176],["grass_path",512,176],["grass_path",480,176],["grass_path",448,176],["grass_path",416,176],["grass_path",320,336],["grass_path",352,336],["grass_path",288,336],["grass_path",256,336],["grass_path",256,304],["grass_path",256,272],["grass_path",256,240],["grass_path",256,208],["grass_path",256,176],["grass_path",256,144],["grass_path",656,224],["grass_path",656,256],["grass_path",656,288],["grass_path",656,320],["grass_path",688,320],["grass_path",720,320],["grass_path",752,320],["grass_path",752,352],["grass_path",752,384],["grass_path",752,416],["grass_path",752,448],["grass_path",752,480],["grass_path",656,160],["grass_path",256,112],["grass_path",256,80],["grass_path",224,80],["grass_path",224,48],["grass_path",400,560],["grass_path",432,560],["grass_path",464,592],["grass_path",464,560],["grass_path",368,592],["grass_path",368,560],["grass_path",368,624],["grass_path",336,624],["grass_path",304,624],["grass_path",272,624],["grass_path",240,624],["grass_path",208,624],["grass_path",176,624],["grass_path",144,624],["grass_path",112,624],["grass_path",80,624],["grass_path",464,624],["grass_path",496,624],["grass_path",528,624],["grass_path",528,656],["grass_path",528,688],["grass_path",528,720],["grass_path",528,752],["grass_path",528,784],["grass_path",528,816],["grass_path",528,848],["grass_path",384,336],["grass_path",384,368],["grass_path",384,400],["grass_path",416,400],["grass_path",416,432],["grass_path",416,464],["grass_path",416,496],["grass_path",416,528],["grass_path",288,176],["grass_path",320,176],["grass_path",352,176],["grass_path",384,176],["grass_path",608,176],["grass_path",656,192],["grass_path",624,176],["grass_path",656,128],["grass_path",656,96],["grass_path",656,64],["grass_path",656,32],["grass_path",656,0],["grass_path",624,0],["grass_path",688,288],["grass_path",720,288],["grass_path",752,288],["grass_path",784,288],["grass_path",784,480],["grass_path",784,448],["grass_path",784,416],["grass_path",784,384],["grass_path",784,352],["grass_path",784,320],["grass_path",816,480],["grass_path",816,448],["grass_path",816,416],["grass_path",816,384],["grass_path",816,352],["grass_path",816,320],["grass_path",816,288],["grass_path",816,576],["grass_path",816,544],["grass_path",816,512],["grass_path",784,576],["grass_path",784,544],["grass_path",784,512],["grass_path",752,576],["grass_path",752,544],["grass_path",752,512],["grass_path",848,576],["grass_path",848,544],["grass_path",848,512],["grass_path",880,512],["grass_path",880,544],["grass_path",880,576],["grass_path",912,576],["grass_path",944,576],["grass_path",976,576],["grass_path",976,544],["grass_path",976,512],["grass_path",944,512],["grass_path",912,512],["grass_path",912,544],["grass_path",944,544],["grass_path",992,512],["grass_path",992,544],["grass_path",992,576],["tree_med",128,384],["tree_sma",160,400],["tent_red",144,480],["tree_big",832,176],["tree_sma",560,544],["rock_round",576,560],["tree_med",80,112],["tree_sma",64,144],["tree_med",688,592],["tree_big",128,176],["tree_big",528,288],["tree_big",448,256],["tree_big",480,320],["tree_big",16,480],["tree_big",64,528],["tree_med",96,208],["tree_med",112,256],["tree_med",496,384],["tree_med",272,480],["tree_med",304,512],["tree_sma",336,112],["rock_sharp",192,320],["rock_sharp",192,544],["rock_sharp",208,560],["rock_round",384,288],["rock_round",480,400],["rock_round",480,400],["rock_round",176,560],["rock_round",203,331],["tree_big",656,432],["tree_big",592,464],["tree_big",944,336],["tree_big",736,656],["tree_big",736,144],["tree_big",976,64],["tree_med",960,368],["tree_med",992,416],["tree_med",912,384],["tree_med",944,656],["tree_med",544,32],["tree_med",496,48],["tree_med",416,48],["tree_med",464,96],["tree_sma",880,448],["tree_sma",912,480],["tree_sma",960,160],["tree_sma",992,208],["tree_sma",512,112],["tree_sma",576,80],["tree_sma",16,288],["tree_sma",48,608],["rock_sharp",706,256],["rock_sharp",848,496],["rock_sharp",688,16],["rock_round",608,128],["rock_round",720,352],["tree_sma",544,576],["tree_med",288,32],["tree_med",208,32],["rock_sharp",288,64],["tree_med",160,64],["rock_sma",368,288],["rock_sma",464,528],["rock_sma",672,608],["rock_sma",736,224],["rock_sma",832,592],["rock_sma",48,272],["tent_red",848,720],["tree_big",928,832],["tree_big",768,720],["tree_med",736,848],["tent_red",848,240],["tree_big",768,208],["Juju",496,464],["Juju",864,304],["Juju",656,752],["char",256,224],["controller",0,0]];
+const W=1000,H=1000,VW=640,VH=480,RATE=30, PLAYER_SPEED=4, ENEMY_SPEED=.8;
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const DIM={tree_sma:[59,78,15,12],tree_med:[64,110,17,14],tree_big:[90,142,20,17],rock_sma:[19,13,8,7],rock_sharp:[26,28,12,11],rock_round:[32,23,15,10],tent_red:[78,63,34,18]};
+let terrain=PLACEMENTS.filter(v=>DIM[v[0]]).map(([type,x,y])=>({type,x,y,...Object.fromEntries(['w','h','rx','ry'].map((k,i)=>[k,DIM[type][i]]))}));
+const paths=PLACEMENTS.filter(v=>v[0]==='grass_path').map(v=>[v[1],v[2]]);
+let p,enemies,shots,bursts,paused=false,tick=0,statusText='',keys=new Set();
+function reset(){
+ const spawn=PLACEMENTS.find(v=>v[0]==='char');
+ p={x:spawn[1],y:spawn[2],hp:100,mp:6,dir:'s',moving:false,flash:0};
+ enemies=PLACEMENTS.filter(v=>v[0]==='Juju').map(([type,x,y])=>({x,y,hp:20,flash:0,moving:false}));shots=[];bursts=[];paused=false;tick=0;keys.clear();statusText='Explore the forest.';
+}
+function feetBlocked(x,y,rx=8,ry=8){
+ if(x<12||y<46||x>W-12||y>H-8)return true;
+ return terrain.some(ob=>Math.abs(ob.x-x)<ob.rx+rx && Math.abs(ob.y-y)<ob.ry+ry);
+}
+function move(obj,dx,dy,rx=8,ry=8){
+ let moved=false;
+ if(!feetBlocked(obj.x+dx,obj.y,rx,ry)){obj.x+=dx;moved=moved||!!dx}
+ if(!feetBlocked(obj.x,obj.y+dy,rx,ry)){obj.y+=dy;moved=moved||!!dy}
+ return moved;
+}
+const DIR={a:[-1,0],d:[1,0],w:[0,-1],s:[0,1]};
+function cast(){if(paused||p.mp<=0)return false;const [dx,dy]=DIR[p.dir];shots.push({x:p.x,y:p.y-32,dx:dx*10,dy:dy*10,life:130});p.mp--;if(!p.mp)statusText='Magic depleted. R resets the room.';return true}
+function collideShot(s,o,enemy=false){
+ const hw=enemy?18:o.rx,hh=enemy?30:Math.max(15,o.ry);
+ return Math.abs(s.x-o.x)<=hw && s.y>=o.y-hh*2 && s.y<=o.y+hh;
+}
+function blast(s,direct){if(direct){direct.hp-=5;direct.flash=6;}
+ for(const e of enemies)if(e.hp>0&&Math.hypot(e.x-s.x,e.y-25-s.y)<31){e.hp-=2;e.flash=6;}
+ bursts.push({x:s.x,y:s.y,life:20});}
+function step(){
+ if(paused)return;
+ tick++;if(p.flash)p.flash--;
+ const dirs=Object.keys(DIR).filter(k=>keys.has(k));
+ p.moving=false;
+ if(dirs.length===1){p.dir=dirs[0];p.moving=move(p,DIR[p.dir][0]*PLAYER_SPEED,DIR[p.dir][1]*PLAYER_SPEED,10,5)}
+ for(const e of enemies){if(e.flash)e.flash--;e.moving=false;
+  if(e.hp>0&&dist(p,e)<150&&dist(p,e)>10){const dx=p.x-e.x,dy=p.y-e.y,dr=Math.hypot(dx,dy)||1;
+   e.moving=move(e,dx/dr*ENEMY_SPEED,dy/dr*ENEMY_SPEED,7,6);
+   // A slight tangent step avoids getting trapped forever behind a solid object.
+   if(!e.moving){e.moving=move(e,-dy/dr*ENEMY_SPEED,dx/dr*ENEMY_SPEED,7,6)}
+  }
+  if(e.hp>0&&Math.abs(p.x-e.x)<20&&Math.abs(p.y-e.y)<22){p.hp=Math.max(0,p.hp-.2);p.flash=5}
+ }
+ for(const s of shots){s.x+=s.dx;s.y+=s.dy;s.life--;
+  if(s.x<0||s.x>W||s.y<0||s.y>H)s.life=0;
+  if(s.life<=0)continue;
+  const e=enemies.find(e=>e.hp>0&&collideShot(s,e,true));
+  if(e){blast(s,e);s.life=0}
+  else if(terrain.some(o=>collideShot(s,o))){blast(s);s.life=0}
+ }
+ shots=shots.filter(s=>s.life>0);enemies=enemies.filter(e=>e.hp>0);
+ for(const b of bursts)b.life--;bursts=bursts.filter(b=>b.life>0);
+ if(p.hp<=0){reset();statusText='You fell. The original room restarted.'}
+ else if(!enemies.length)statusText='The test room is clear. Explore or reset.';
+}
+function inputDown(k){if(!keys.has(k)&&k==='j')cast();if(k==='r')reset();keys.add(k)}
+function inputUp(k){keys.delete(k)}
+reset();
+const canvas=document.getElementById('game'),c=canvas.getContext('2d',{alpha:false}); c.imageSmoothingEnabled=false;
+const prng=(s)=>()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296};
+function makeBitmap(w,h,draw){let b=document.createElement('canvas');b.width=w;b.height=h;let g=b.getContext('2d');g.imageSmoothingEnabled=false;draw(g);return b}
+function polygon(g,col,points){g.fillStyle=col;g.beginPath();g.moveTo(...points[0]);for(let k=1;k<points.length;k++)g.lineTo(...points[k]);g.closePath();g.fill()}
+function pix(g,col,x,y,w,h){g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+const grass=makeBitmap(W,H,g=>{let rng=prng(1716);pix(g,'#46572a',0,0,W,H);for(let i=0;i<160000;i++){let z=rng(),col=z<.32?'#3b4b25':z<.64?'#536331':z<.92?'#60703a':'#374b24';pix(g,col,rng()*W,rng()*H,1+Math.floor(rng()*2),1+Math.floor(rng()*2));}
+ // Rebuild joined path center/side/corner tiles using the original 32px spacing.
+ g.lineCap='round';g.lineJoin='round';g.strokeStyle='#787c45';g.lineWidth=51;const set=new Set(paths.map(a=>a.join(',')));
+ for(const [x,y] of paths){g.beginPath();g.moveTo(x,y);g.lineTo(x+.01,y);for(const [dx,dy] of [[32,0],[0,32]])if(set.has([x+dx,y+dy].join(','))){g.moveTo(x,y);g.lineTo(x+dx,y+dy)}g.stroke()}
+ g.lineWidth=34;g.strokeStyle='#9e9864';for(const [x,y] of paths){g.beginPath();g.moveTo(x,y);g.lineTo(x+.01,y);for(const [dx,dy] of [[32,0],[0,32]])if(set.has([x+dx,y+dy].join(','))){g.moveTo(x,y);g.lineTo(x+dx,y+dy)}g.stroke()}
+ for(const [x,y] of paths){for(let i=0;i<35;i++){let a=rng()*Math.PI*2,r=rng()*14;pix(g,rng()<.5?'#a6a071':'#8d8855',x+Math.cos(a)*r,y+Math.sin(a)*r,2,1)}}
+});
+const sprites={};
+for(const [type,[w,h]] of Object.entries(DIM)){
+ sprites[type]=makeBitmap(Math.ceil(w/2),Math.ceil(h/2),g=>{
+ const ww=g.canvas.width,hh=g.canvas.height,x=ww/2,y=hh,rng=prng(type.length*553+(w*19));
+ if(type.startsWith('tree')) {
+  pix(g,'#292d19',x-3,y-11,6,11);pix(g,'#493925',x-2,y-9,4,8);
+  polygon(g,'#1a301d',[[x,1],[ww*.7,hh*.26],[ww*.65,hh*.25],[ww*.83,hh*.48],[ww*.78,hh*.48],[ww*.98,hh*.78],[ww*.86,hh*.91],[ww*.59,hh*.96],[ww*.29,hh*.91],[0,hh*.78],[ww*.22,hh*.48],[ww*.17,hh*.48],[ww*.35,hh*.25],[ww*.3,hh*.26]]);
+  for(let tier=0;tier<5;tier++){let yp=2+tier*hh*.145,half=ww*(.11+tier*.085);polygon(g,tier%2?'#36552b':'#426434',[[x,yp],[x+half,yp+hh*.27],[x+half*.65,yp+hh*.31],[x-half*.7,yp+hh*.30],[x-half,yp+hh*.26]]);
+  for(let n=0;n<37;n++){let f=rng(),xx=x+(rng()-.5)*2*half*f,yy=yp+hh*.11+f*hh*.14;pix(g,['#87954c','#5a7c37','#243c22','#67823f'][Math.floor(rng()*4)],xx,yy,2,1)}}
+ }else if(type.startsWith('rock')){
+  polygon(g,'#33382e',[[0,hh*.8],[ww*.18,hh*.24],[ww*.5,1],[ww*.85,hh*.18],[ww-1,hh*.75],[ww*.72,hh-1],[ww*.23,hh-1]]);
+  polygon(g,'#85867b',[[2,hh*.67],[ww*.2,hh*.28],[ww*.5,1],[ww*.82,hh*.24],[ww*.65,hh*.72],[ww*.27,hh*.78]]);
+  polygon(g,'#64685d',[[ww*.21,hh*.3],[ww*.5,1],[ww*.83,hh*.25],[ww*.62,hh*.3],[ww*.41,hh*.48]]);
+  pix(g,'#acaa90',ww*.38,hh*.25,ww*.15,1);
+ }else{
+  polygon(g,'#38231b',[[0,hh*.84],[ww*.42,1],[ww*.82,hh*.03],[ww-1,hh*.85],[ww*.48,hh-1]]);
+  polygon(g,'#a33f39',[[1,hh*.81],[ww*.42,2],[ww*.57,hh*.87]]);
+  polygon(g,'#6e292b',[[ww*.42,2],[ww*.8,hh*.04],[ww-2,hh*.82],[ww*.57,hh*.87]]);
+  polygon(g,'#30211c',[[ww*.21,hh*.88],[ww*.4,hh*.4],[ww*.52,hh*.88]]);
+  pix(g,'#c76445',ww*.42,3,ww*.33,1);pix(g,'#b68b59',ww*.42,4,1,hh*.91);
+ }
+ })
+}
+function playerBitmap(dir,walk){return makeBitmap(25,32,g=>{
+ const color='#ae5c26',coat='#75803d',dark='#292823',skin='#d9a879';let offset=walk===1?-1:walk===3?1:0;
+ // Original-art-inspired dimensions and palette; manually authored generic figure, not copied source art.
+ pix(g,'#242a20',7,29,5,2);pix(g,'#242a20',15,29,5,2);
+ pix(g,'#3f4537',8,22,4,7+offset);pix(g,'#3f4537',14,22,4,7-offset);
+ pix(g,dark,5,12,15,12);pix(g,coat,6,13,13,8);pix(g,'#a3a85c',9,15,7,6);pix(g,'#563822',7,21,12,2);
+ pix(g,skin,4,14,3,5+offset);pix(g,skin,19,14,3,5-offset);
+ pix(g,dark,7,4,12,10);pix(g,skin,8,7,10,7);
+ polygon(g,'#733d23',[[5,7],[8,4],[10,1],[15,3],[19,2],[20,7],[17,8],[9,7]]);
+ pix(g,color,9,3,7,3);pix(g,'#ce8445',11,3,4,1);
+ if(dir==='w'){pix(g,'#814528',8,6,11,7);pix(g,'#7d7b63',11,14,3,13)}
+ else if(dir==='a'){pix(g,dark,8,9,1,2);pix(g,skin,6,10,2,2)}
+ else if(dir==='d'){pix(g,dark,17,9,1,2);pix(g,skin,18,10,2,2)}
+ else {pix(g,dark,10,9,2,2);pix(g,dark,15,9,2,2)}
+ });}
+const playerSprites={};for(const d of Object.keys(DIR))playerSprites[d]=[0,1,2,3].map(i=>playerBitmap(d,i));
+function drawEnemy(g,e){let x=e.x,y=e.y,f=e.flash&&e.flash%2===0;
+// Missing Juju art: intentionally simple small moss creature substitute.
+ polygon(g,f?'#f3c4bc':'#313b26',[[x-17,y-3],[x-19,y-30],[x-12,y-43],[x-4,y-33],[x+5,y-43],[x+17,y-32],[x+17,y-3],[x+7,y+1],[x-8,y+1]]);
+ polygon(g,'#6c8b42',[[x-13,y-6],[x-15,y-28],[x-10,y-36],[x+12,y-36],[x+15,y-28],[x+13,y-6]]);
+ pix(g,'#c9b055',x-10,y-23,7,5);pix(g,'#c9b055',x+3,y-23,7,5);
+ pix(g,'#312923',x-7,y-23,3,5);pix(g,'#312923',x+4,y-23,3,5);
+ pix(g,'#31402a',x-4,y-13,8,3);
+ pix(g,'#4c2927',x-21,y-54,42,7);pix(g,'#2ca638',x-21,y-54,42*e.hp/20,5);
+}
+function hud(){
+ // Bottom-right HP and slotted MP bars, matching the prototype's layout.
+ pix(c,'#111811',374,399,266,78);
+ pix(c,'#8a8c78',378,404,258,70);pix(c,'#474c3e',381,407,252,64);
+ pix(c,'#1e2938',570,407,62,53);c.drawImage(playerSprites.s[0],578,409,43,53);
+ pix(c,'#1d1d1b',382,440,183,12);pix(c,'#2a5722',383,441,181*p.hp/100,10);pix(c,'#6cb551',383,442,181*p.hp/100,4);
+ for(let i=0;i<6;i++){pix(c,'#14171a',382+i*30,455,29,12);if(i<p.mp){pix(c,'#3067a8',383+i*30,456,27,10);pix(c,'#74bcf5',384+i*30,457,25,3)}}
+ c.font='bold 10px monospace';c.fillStyle='#e7efce';c.fillText('HP '+Math.ceil(p.hp),384,438);c.fillText('MP '+p.mp+'/6',382,454);
+}
+function draw(){
+ const ox=Math.round(clamp(p.x-VW/2,0,W-VW)),oy=Math.round(clamp(p.y-VH/2,0,H-VH));
+ c.drawImage(grass,ox,oy,VW,VH,0,0,VW,VH);
+ c.save();c.translate(-ox,-oy);
+ const all=[...terrain.map(o=>({kind:'ob',o,y:o.y-(o.type.startsWith('tree')?16:0)})),...enemies.map(o=>({kind:'enemy',o,y:o.y})),{kind:'player',o:p,y:p.y}].sort((a,b)=>a.y-b.y);
+ for(const a of all){let o=a.o;if(a.kind==='ob'){
+ if(o.x<ox-o.w||o.x>ox+VW+o.w||o.y<oy||o.y-o.h>oy+VH)continue;
+ if((o.type.startsWith('tree')||o.type.startsWith('tent'))&&p.y<o.y&&p.y>o.y-o.h+16&&Math.abs(p.x-o.x)<o.w*.36)c.globalAlpha=.5;
+ c.drawImage(sprites[o.type],Math.round(o.x-o.w/2),Math.round(o.y-o.h),o.w,o.h);c.globalAlpha=1;
+ }else if(a.kind==='player'){let frame=p.moving?Math.floor(tick/3)%4:0;c.globalAlpha=p.flash&&p.flash%2===0?.58:1;c.drawImage(playerSprites[p.dir][frame],Math.round(p.x-25),Math.round(p.y-64),50,64);c.globalAlpha=1}else drawEnemy(c,o);}
+ for(const s of shots){for(let i=5;i>=0;i--){pix(c,['#651f13','#ad3616','#d4621c','#f19128','#ffbf38','#ffe9a1'][5-i],s.x-s.dx*i*.36-3,s.y-s.dy*i*.36-3,7-i,7-i)}}
+ for(const b of bursts){let r=(20-b.life)*1.7;for(let i=0;i<12;i++){let z=i*Math.PI/6;pix(c,i%2?'#dd5824':'#e7c24d',b.x+Math.cos(z)*r,b.y+Math.sin(z)*r,3,3)}}
+ c.restore();hud();if(paused){pix(c,'#101b13',214,205,212,70);c.fillStyle='#e7efce';c.font='bold 22px Arial';c.textAlign='center';c.fillText('PAUSED',320,246);c.textAlign='left'}
+ document.getElementById('state').textContent=statusText;
+}
+function norm(k){return ({ArrowLeft:'a',ArrowRight:'d',ArrowUp:'w',ArrowDown:'s', ' ':'j'})[k]||k.toLowerCase()}
+window.addEventListener('keydown',e=>{const k=norm(e.key);if(['w','a','s','d','j','r','escape'].includes(k)){e.preventDefault();if(k==='escape'){if(!e.repeat){paused=!paused;keys.clear();pauseLabel()}}else if(!e.repeat)inputDown(k)}});
+window.addEventListener('keyup',e=>inputUp(norm(e.key)));window.addEventListener('blur',()=>keys.clear());
+function pauseLabel(){document.getElementById('pause').textContent=paused?'Resume':'Pause'}
+document.getElementById('reset').addEventListener('click',()=>{reset();pauseLabel();canvas.focus()});
+document.getElementById('pause').addEventListener('click',()=>{paused=!paused;keys.clear();pauseLabel();canvas.focus()});
+for(const b of document.querySelectorAll('[data-key]')){
+ const down=e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);inputDown(b.dataset.key)};
+ const up=e=>{e.preventDefault();inputUp(b.dataset.key)};
+ b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
+}
+let previous=0,lag=0;function loop(t){if(!previous)previous=t;lag+=Math.min(100,t-previous);previous=t;while(lag>=1000/RATE){step();lag-=1000/RATE}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+</script></body></html>
