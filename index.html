@@ -1,27 +1,114 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="A collection of restored classic indie games. Play online or download free."><title>Classic Arcade | Cai Greeff</title>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Play Cai Greeff’s original GameMaker games with restored sprites, menus and maps. Runner, Sarx RPG, Tower and Target Range are free online and offline.">
+<meta name="theme-color" content="#0d0e16">
+<title>Classic Arcade • Cai Greeff</title>
 <style>
-:root{color-scheme:dark;--bg:#0a1221;--card:#14223b;--line:#2c3c56;--text:#eff6ff;--muted:#aabed4;--lime:#b6ff7b}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% -20%,#1e3d5b 0,transparent 50%),var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif}main,header,footer{max-width:1160px;margin:auto;padding:0 25px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:30px;padding-bottom:20px}.brand{display:flex;align-items:center;gap:10px;font-weight:850;letter-spacing:.08em;font-size:15px}.mark{width:31px;height:31px;border:2px solid var(--lime);display:grid;place-items:center;border-radius:8px;color:var(--lime)}.tag{font-size:13px;color:var(--muted);text-align:right}hero{display:block;padding:54px 0 38px}.eyebrow{color:var(--lime);font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase}h1{font-size:clamp(38px,7vw,79px);letter-spacing:-.065em;line-height:.99;margin:15px 0 18px;max-width:850px}hero p{font-size:clamp(17px,2vw,20px);line-height:1.5;max-width:630px;color:var(--muted)}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:23px}.chip{padding:7px 12px;border:1px solid var(--line);border-radius:99px;color:#bdd1e4;font-size:13px}.sectionhead{display:flex;align-items:flex-end;justify-content:space-between;margin:20px 0 14px;gap:12px}.sectionhead h2{margin:0;font-size:24px;letter-spacing:-.035em}.count{color:var(--muted);font-size:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px;padding-bottom:40px}.card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:19px;background:var(--card);box-shadow:0 15px 50px #0003}.art{height:188px;position:relative;overflow:hidden;display:grid;place-items:center}.art svg{position:absolute;inset:0;width:100%;height:100%}.art .glyph{position:relative;font-size:56px;filter:drop-shadow(0 8px 10px #0006);font-weight:900;letter-spacing:-.09em}.art.juju-trial{background:radial-gradient(circle at 52% 40%,#8bce83,#2d5c48 56%,#152f2d 90%)}.art.tower{background:radial-gradient(circle at 50% 38%,#d0ad6f,#524f3e 56%,#1e3532 90%)}.art.runner{background:radial-gradient(circle at 64% 40%,#e35c60,#463ea4 60%,#1c1d54 100%)}.body{padding:21px;display:flex;flex-direction:column;flex:1}.genre{color:var(--lime);text-transform:uppercase;font-size:12px;letter-spacing:.11em;font-weight:750}.body h3{font-size:26px;letter-spacing:-.04em;margin:7px 0 6px}.body p{color:var(--muted);line-height:1.5;margin:4px 0 16px;flex:1}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:7px}a.btn{padding:12px 15px;font-weight:800;border-radius:9px;text-decoration:none;background:var(--lime);color:#14211b;display:inline-flex;align-items:center;justify-content:center;min-height:44px}a.btn.secondary{border:1px solid var(--line);color:var(--text);background:transparent}a:hover{filter:brightness(1.15)}a:focus-visible{outline:3px solid white;outline-offset:3px}aside{border-top:1px solid var(--line);margin:8px 0 0;padding:26px 0;color:var(--muted);line-height:1.55;max-width:880px}footer{font-size:13px;color:#8ba5c0;padding-bottom:40px}@media(max-width:600px){header,main,footer{padding-left:18px;padding-right:18px}hero{padding-top:36px}.art{height:160px}}
-
-.edition-tabs{display:flex;gap:4px;padding:4px;background:#0b1424;border:1px solid #283b53;border-radius:11px;margin:12px 0 11px}.edition-tabs button{flex:1;min-height:42px;font-family:inherit;font-size:13px;font-weight:760;color:var(--muted);background:transparent;border:0;border-radius:8px;cursor:pointer}.edition-tabs button[aria-pressed=true]{color:#17231b;background:var(--lime)}.edition-tabs button:focus-visible{outline:2px solid #fff;outline-offset:1px}.edition-detail{color:var(--muted);font-size:13px;margin:0 0 4px;line-height:1.4;min-height:36px}.edition-label{font-weight:700;color:var(--text);font-size:13px;margin:0 0 6px}
-</style></head><body><header><div class="brand"><span class="mark" aria-hidden="true">✚</span> CLASSIC ARCADE</div><span class="tag">Indie games • Restored editions</span></header><main><hero><div class="eyebrow">The games that started it all</div><h1>Old favorites.<br>New life.</h1><p>Cai Greeff’s classics and reimagined games, together. Choose the original edition for the retro experience, or the remaster for the updated game.</p><div class="chips"><span class="chip">Free to play</span><span class="chip">No account required</span><span class="chip">Original + remastered</span><span class="chip">Offline downloads</span></div></hero><div class="sectionhead"><h2>Choose your game</h2><span class="count" id="count"></span></div><div class="grid" id="games"></div><aside><strong>About these editions.</strong> The Original editions restore archived mechanics and visual design for modern browsers; they are compatibility ports, not the original Windows executables. Some archival projects were prototypes. Remastered editions extend the originals with updated art, controls, and new play modes. All are free to play, no account required.</aside></main><footer>© 2026 Cai Greeff. Free for personal play.</footer><script src="catalog.js?v=originals-1"></script><script>
-const arts={ "juju-trial":'<svg viewBox="0 0 400 188" aria-hidden="true"><path d="M0 150 Q70 55 140 134 T280 120 T400 130 V188H0Z" fill="#102f29"/><path d="M24 165L87 43 137 165M279 170L333 51 392 170" fill="#123d38" stroke="#52805c" stroke-width="8"/><circle cx="205" cy="90" r="44" fill="#eed79a" opacity=".3"/><circle cx="205" cy="90" r="20" fill="#f8e0aa"/><path d="M199 86h12l-6 40Z" fill="#203739"/></svg>',"tower":'<svg viewBox="0 0 400 188" aria-hidden="true"><path d="M0 162L105 85 200 145 318 61 400 116V188H0Z" fill="#293c35"/><path d="M-10 173L130 138 217 166 310 110 420 126" fill="none" stroke="#c2aa72" stroke-width="16" opacity=".65"/><path d="M184 72h32v35h-32Z M174 63h52v11h-52Z M196 49h8v14h-8Z" fill="#f3dfab"/><circle cx="200" cy="90" r="61" fill="none" stroke="#f5d393" stroke-dasharray="4 6" opacity=".5"/></svg>',"runner":'<svg viewBox="0 0 400 188" aria-hidden="true"><g transform="skewX(-15)"><rect x="46" y="44" width="54" height="88" rx="15" fill="#967fff" opacity=".22"/><rect x="90" y="44" width="54" height="88" rx="15" fill="#967fff" opacity=".43"/><rect x="134" y="44" width="54" height="88" rx="15" fill="#a7a3ff" opacity=".67"/><rect x="178" y="44" width="54" height="88" rx="15" fill="#ffe366"/></g><path d="M0 164H400" stroke="#ffaeb1" opacity=".35" stroke-width="3"/></svg>'};
-const list=document.getElementById('games');
-document.getElementById('count').textContent=GAMES.length+' games · two editions each';
-for(const g of GAMES){
- const card=document.createElement('article');card.className='card';
- const art=document.createElement('div');art.className='art '+g.id;art.innerHTML=arts[g.id]||'';card.append(art);
- const b=document.createElement('div');b.className='body';
- const genre=document.createElement('div');genre.className='genre';genre.textContent=g.genre;
- const h=document.createElement('h3');h.textContent=g.title;h.id='title-'+g.id;
- const tabs=document.createElement('div');tabs.className='edition-tabs';tabs.setAttribute('role','group');tabs.setAttribute('aria-label',g.title+' edition');
- const description=document.createElement('p');description.className='edition-detail';
- const actions=document.createElement('div');actions.className='actions';
- const play=document.createElement('a');play.className='btn';play.textContent='Play now';
- const dl=document.createElement('a');dl.className='btn secondary';dl.download='';dl.textContent='Download';
- const options=[{key:'original',label:'Original',data:g.original},{key:'remastered',label:'Remastered',data:g}];
- const buttons=options.map(o=>{let button=document.createElement('button');button.type='button';button.textContent=o.label;button.addEventListener('click',()=>select(o));tabs.append(button);return button});
- function select(o){buttons.forEach((v,i)=>v.setAttribute('aria-pressed',String(options[i]===o)));description.textContent=o.data.description;play.href=o.data.play;dl.href=o.data.download;play.setAttribute('aria-label','Play '+g.title+' '+o.label);dl.setAttribute('aria-label','Download '+g.title+' '+o.label);art.dataset.edition=o.key}
- select(options[1]);actions.append(play,dl);b.append(genre,h,tabs,description,actions);card.append(b);list.append(card);
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffbd48;--milk:#fff6e3;--muted:#bcbdd0;--line:#343541;--mono:Consolas,'Courier New',monospace}
+body{background:#0d0e16;color:var(--milk);margin:0;font:16px/1.5 system-ui,'Segoe UI',sans-serif;min-height:100vh}
+body:before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:420px;background:radial-gradient(ellipse at 40% -80%,#3b345980,transparent 72%),linear-gradient(#2d2e433d 1px,transparent 1px),linear-gradient(90deg,#2d2e433d 1px,transparent 1px);background-size:auto,36px 36px,36px 36px;mask-image:linear-gradient(#000,transparent)}
+main{width:min(1340px,93%);margin:auto}
+header,.line,.bar,.actions,footer,.tabs,.button,.mark{display:flex;align-items:center}
+header,.bar,.line,footer{justify-content:space-between}
+header{padding:26px 0 22px;border-bottom:1px solid var(--line)}
+header,.genre,footer,.side{font:700 13px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase}
+.mark{gap:12px}
+.mark svg{color:var(--gold);width:26px;height:26px}
+.side{color:var(--muted)}
+h1{margin:0;line-height:0}
+h1 img{width:min(615px,69vw);height:auto}
+.line{padding:48px 0 34px}
+.sprint{width:155px;display:flex;justify-content:flex-end;align-items:center;position:relative;margin-right:4px}
+.sprint i{position:absolute;right:0;width:80px;height:80px;background:center left/800% 100% url(shots/dash.png);image-rendering:pixelated;animation:run .8s steps(8,end) infinite}
+.sprint i:first-child{right:72px;opacity:.15;animation-delay:-.4s}
+.sprint i:nth-child(2){right:36px;opacity:.4;animation-delay:-.2s}
+@keyframes run{to{background-position:114.285714% 0}}
+.bar{margin-bottom:20px;gap:20px}
+.tabs{border:1px solid #424451;background:#0d0e16;padding:4px;gap:4px;border-radius:8px}
+button,.button{appearance:none;background:transparent;font:700 15px/1.25 system-ui,sans-serif;cursor:pointer;text-decoration:none;color:inherit;justify-content:center;gap:8px;border:0;border-radius:5px;transition:background-color .14s}
+button{color:#c3c3cf;padding:10px 19px}
+button:hover,.button:hover{background:#313141;color:white}
+button[aria-pressed=true]{background:#333442;color:var(--milk);box-shadow:inset 0 -2px var(--gold)}
+:focus-visible{outline:3px solid #8bdafa;outline-offset:3px}
+#caption{margin:0;color:var(--muted);font-size:15px}
+#games{display:grid;gap:18px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#games.modern{grid-template-columns:repeat(3,minmax(0,1fr))}
+article{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);background:#191a24;border-radius:10px;overflow:hidden;box-shadow:0 5px 0 #090a11}
+.cover{display:block;position:relative;aspect-ratio:4/3;overflow:hidden;background:#101117;border-bottom:1px solid var(--line)}
+.cover:focus-visible{outline-offset:-4px}
+.cover img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+.cover img+img{opacity:0;transition:opacity .18s ease}
+@media(hover:hover){.cover:hover img+img{opacity:1}}
+.cover:focus-visible img+img{opacity:1}
+.contents{padding:19px;display:flex;flex-direction:column;flex:1}
+.genre{font-size:12px;color:var(--gold);margin:0}
+h2{margin:6px 0 8px;font-weight:780;font-size:clamp(19px,1.67vw,26px);line-height:1.25;letter-spacing:-.034em}
+p{color:var(--muted);margin:0 0 20px;font-size:15px;line-height:1.52}
+.actions{margin-top:auto;gap:9px}
+.button{border:1px solid #474957;min-height:43px;padding:10px 12px;font-size:14px;flex:1}
+.play{background:var(--gold);color:#20150b;border-color:transparent;box-shadow:inset 0 -2px #d18f28;flex:1.3}
+.play:hover{background:#ffd178;color:#20150b}
+.button svg{width:15px;height:15px;fill:currentColor}
+details{margin:32px 0 24px;border-top:1px solid var(--line);padding:16px 0 3px;font-size:15px}
+summary{cursor:pointer;color:var(--milk);font-weight:600}
+summary::marker{color:var(--gold)}
+details p{max-width:84ch;margin:12px 0}
+footer{padding:14px 0 25px;color:#a9abba;font-size:12px;gap:14px;flex-wrap:wrap}
+footer a,details a,noscript a{color:inherit}
+@media(max-width:1130px){#games{grid-template-columns:repeat(2,minmax(0,1fr))}main{width:min(94%,940px)}.bar{align-items:start;flex-direction:column;gap:12px}.contents{padding:16px}h2{font-size:24px}.cover{aspect-ratio:1.55}.cover img{background:#0a0b10}.sprint i{width:64px;height:64px}#games.modern{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.line{padding:32px 0 26px}.sprint{width:48px}.sprint i{width:44px;height:44px}.sprint i:first-child{right:24px}.sprint i:nth-child(2){right:12px}header,.side{font-size:11px}header{padding:16px 0}main{width:91%}.tabs{width:100%}.tabs button{flex:1;padding:9px 8px}#caption{font-size:14px}.mark{gap:6px}.mark svg{width:21px}.actions{gap:6px}.contents{padding:14px}.button{padding:9px 8px}.cover{aspect-ratio:4/3}#games,#games.modern{gap:22px;grid-template-columns:1fr}p{margin-bottom:16px}footer{font-size:10px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8 2h8v5h-2v3h-4V7H8zM11 9h2v5h-2zM3 12h6v3h6v-3h6v3h2v6H1v-6h2z"/><path fill="#14151d" d="M5 17h14v2H5z"/></svg>Psyche Studios</span><span class="side">Cai Greeff</span></header>
+<div class="line"><h1><img alt="Classic Arcade" src="shots/classic.svg"></h1><span class="sprint" aria-hidden="true"><i></i><i></i><i></i></span></div>
+<div class="bar">
+<nav class="tabs" aria-label="Game editions"><button id="originals" type="button" aria-pressed="true">Originals</button><button id="remasters" type="button" aria-pressed="false">Remasters</button></nav>
+<p id="caption" aria-live="polite">Original GameMaker art, menus and maps. Free to play or download.</p></div>
+<section id="games" aria-label="Games"></section>
+<noscript><a href="runner-original.html">Runner</a> · <a href="juju-trial-original.html">Sarx RPG</a> · <a href="tower-original.html">Tower</a> · <a href="sarx-original.html">Target Range</a>. Enable JavaScript to play.</noscript>
+<details><summary>About the restorations and offline play</summary>
+<p>These browser ports use artwork and level data recovered from the GameMaker projects and their backups. The originals keep the small sprites, screen layouts and controls. Open the notes beneath each game for the controls and changes made for browser play.</p>
+<p>Runner includes two generations of multiplayer menus. Sarx RPG is the forest room with the Sarx portrait and Fireball spell. The separate project saved as Sarx is a shooting range. The Juju Trial is a later reimagining of the forest game.</p>
+<p>Choose ZIP, extract the folder, then open index.html in a browser. Each restored game works offline.</p></details>
+<footer><span>© 2026 Cai Greeff</span><span>Free for personal play</span></footer>
+</main>
+<script src="catalog.js?v=archive2"></script>
+<script>
+const $=s=>document.getElementById(s)
+function display(modern){
+  $('originals').setAttribute('aria-pressed',String(!modern))
+  $('remasters').setAttribute('aria-pressed',String(modern))
+  $('caption').textContent=modern?'New interpretations with updated graphics and game rules.':'Original GameMaker art, menus and maps. Free to play or download.'
+  const games=$('games')
+  games.className=modern?'modern':''
+  games.replaceChildren()
+  for(const item of GAMES){
+    const g=modern?item.remaster:item
+    if(!g)continue
+    const card=document.createElement('article')
+    card.id=item.id
+    const edition=g.title+(modern?' remaster':' original')
+    card.innerHTML=`<a class="cover" href="${g.play}" aria-label="Open ${edition}">${g.art.map(name=>'<img alt="" src="shots/'+name+'.png">').join('')}</a>
+    <div class="contents">
+    <span class="genre">${g.genre}</span><h2>${g.title}</h2><p>${g.description}</p>
+    <div class="actions">
+    <a class="button play" href="${g.play}" aria-label="Play ${edition}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1l12 7-12 7z"/></svg>Play</a>
+    <a class="button download" download href="${g.download}" aria-label="Download ${edition} ZIP"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 0h2v8l3-3 1.5 1.5L8 12 2.5 6.5 4 5l3 3zM1 12h2v2h10v-2h2v4H1z"/></svg>ZIP</a>
+    </div></div>`
+    games.append(card)
+  }
 }
-</script></body></html>
+function select(modern){history.replaceState(null,'',modern?'#remasters':'#originals');display(modern)}
+$('remasters').onclick=()=>select(true)
+$('originals').onclick=()=>select(false)
+display(location.hash==='#remasters')
+addEventListener('hashchange',()=>display(location.hash==='#remasters'))
+</script>
+</body></html>

@@ -1,5 +1,25 @@
-const GAMES=[
-{id:"tower",title:"Tower: Decker’s Hill",genre:"Tower defense",description:"Remaster · Defend your supply generator with artillery and machine-gun turrets. Master two original routes and survive a 12-wave campaign.",play:"games/tower/index.html",download:"downloads/tower.zip",original:{description:"Original · Recovered maps and endless tower-defense rules, with retro browser graphics.",play:"tower-original.html",download:"tower-original.zip"}},
-{id:"juju-trial",title:"RPG: The Juju Trial",genre:"Action RPG",description:"Remaster · Explore the original forest map, dodge enemies, and master fireball combat in a complete trial.",play:"games/juju-trial/index.html",download:"downloads/juju-trial.zip",original:{description:"Original prototype · Explore the 2015 test-room adventure with its original combat and map.",play:"juju-trial-original.html",download:"juju-trial-original.zip"}},
-{id:"runner",title:"Runner: Afterimage",genre:"Arena action",description:"Remaster · Classic + 3D, parkour tag, adventure, local and CPU challenges, and experimental online rooms.",play:"runner.html",download:"runner.zip",original:{description:"Original 2009 · Side-view parkour with 14 recovered arenas, classic modes and retro visuals.",play:"runner-original.html",download:"runner-original.zip"}}
+const GAMES = [
+  {
+    id: "runner", title: "Runner", genre: "1–4 players", art: ["runner", "runner-four"],
+    description: "Pick a color and play tag, race through checkpoints or steal the flag. Bring friends or add bots.",
+    play: "runner-original.html", download: "runner-original.zip",
+    remaster: { title: "Runner · Afterimage", genre: "1–4 players", art: ["afterimage"], description: "Take the chase into 3D or play a classic side-view match. Includes CPU opponents and experimental online rooms.", play: "runner.html", download: "runner.zip" }
+  },
+  {
+    id: "sarx", title: "Sarx RPG", genre: "Forest prototype", art: ["forest", "fireball"],
+    description: "Follow the paths through the trees. Face a Juju and press J to cast Fireball.",
+    play: "juju-trial-original.html", download: "juju-trial-original.zip",
+    remaster: { title: "The Juju Trial", genre: "Action RPG", art: ["trial"], description: "Clear the forest in a timed trial with new artwork, regenerating magic and a reworked fight.", play: "games/juju-trial/index.html", download: "downloads/juju-trial.zip" }
+  },
+  {
+    id: "tower", title: "Tower", genre: "Tower defense", art: ["tower", "hill"],
+    description: "Build artillery and machine guns on Decker’s Hill. Hold the road as long as you can.",
+    play: "tower-original.html", download: "tower-original.zip",
+    remaster: { title: "Tower · Decker’s Hill", genre: "Tower defense", art: ["siege"], description: "Defend your supply generator in a 12-wave campaign across two maps.", play: "games/tower/index.html", download: "downloads/tower.zip" }
+  },
+  {
+    id: "range", title: "Sarx · Target Range", genre: "Shooting prototype", art: ["range", "platform"],
+    description: "Jump the ravine and hit seven targets with rifle bursts and bouncing grenades.",
+    play: "sarx-original.html", download: "sarx-original.zip"
+  }
 ];
