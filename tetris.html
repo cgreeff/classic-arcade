@@ -39,6 +39,411 @@
 </details>
 </main>
 <script>
+/* Classic Arcade · browser gamepads. All reads stay on this device. */
+;(()=>{
+'use strict'
+if(window.ArcadePads)return
+// Each row documents a real control in the adapter. The menu reads the same profile.
+const guides={
+ library:['Stick or D-pad|Browse games','✕|Play selected game','L1 / R1|Change collection','△|Two-player games','○|Full library','Options|Controller check'],
+ 'runner-original':['Left stick / D-pad|Move or choose','✕ / ○|Jump or drop • Select or back','Right stick|Aim throwing stars','□ / R2|Throw a star','△ on title|Quick tag for two','P2 ✕|Join at multiplayer sign-in','Options|Start or pause','L2 / R2 in lobby|Shorter or longer round'],
+ runner:['Left stick / D-pad|Move or choose','Right stick|Look in 3D • Aim and throw in Classic','✕ / ○|Jump or drop • Select or back','□ / R2|Throw a star','△|Change camera • Local match on title','L1 / R1|Change arena in setup','Options|Start or pause'],
+ 'juju-trial-original':['Left stick / D-pad|Walk and face a direction','✕ / R2|Cast Fireball','△|Toggle tent rest','□|Switch HUD'],
+ trial:['Left stick / D-pad|Walk and face a direction','✕ / R2|Start or cast Fireball','△|Sound on or off'],
+ 'sarx-original':['Left stick / D-pad|Move • Down falls faster','✕|Jump • Hold for height','Right stick|Aim rifle or grenade','R2 / □|Fire bursts','L2 / ○|Throw a grenade','△|Toggle high jump'],
+ 'tower-original':['Left stick|Move cursor • L2 slows','D-pad|Step cursor','Right stick|Pan the map','✕|Buy or place gun','○|Cancel placement','L1 / R1|Select gun','△|Start or resume','□|Change speed','R2|Toggle full map'],
+ siege:['Left stick|Move cursor • L2 slows','D-pad|Step one cell','✕|Build or sell at cursor','○|Toggle sell mode','L1 / R1|Select tower','△|Start next wave','□|Change speed'],
+ tanks:['D-pad / left stick|Pick a part • Drive and steer','✕ / ○|Select or back • ✕ fires in combat','△|Start mission • Cycle hull in combat','□|Target range • Cycle turret in combat','Right stick|Aim turret','L1 / R1|Rotate turret','R2|Fire'],
+ sidelines:['Left stick / D-pad|Steer • Up or down to drive','R2 / L2|Accelerate or reverse','✕ / R1|Use pickup','□|Hold to drift','△|Toggle map','○|Return to track'],
+ racing:['Left stick / D-pad|Steer • Up or down to drive','R2 / L2|Accelerate or reverse','△|Toggle map','○|Back to track','P2 ✕|Start a two-player race'],
+ explorer:['Left stick / D-pad|Walk','✕|Open a door or chest','△|Dungeon map'],
+ mazeman:['Left stick / D-pad|Walk through the maze','△|Switch to the other layout'],
+ lost:['Left stick / D-pad|Walk','✕ / R2|Swing shovel or open a chest'],
+ adventure:['Left stick / D-pad|Walk','✕|Jump','□|Dig below','○|Place a block','Right stick|Move shovel','R2|Dig at the shovel','△|Full room or follow'],
+ battlefield:['Left stick / D-pad|Move cursor • L2 slows','Right stick|Fine control','✕ / R2|Select or order • Hold and drag a box','Double ✕|Select the squad','□|Select all','○|Hold position','△|Change view'],
+ id:['Left stick / D-pad|Move cursor • L2 slows','✕ / R2|Inspect, rally or place','□|Play or pause simulation','L1 / R1|Rewind or speed up','△|Change view','○|Cancel placement','Create menu|Recruit a unit or change armies'],
+ unpong:['Left stick / D-pad|Move paddle','✕|Serve','△|Cycle difficulty and local play','P2 ✕|Start two-player match'],
+ platman:['Left stick / D-pad|Move • Down ducks','✕|Jump','□ / R2|Shoot • Hold down for rocket jump','L2|Run','△|Show full map'],
+ fight:['Left stick / D-pad|Move','✕|Jump or double jump','○ / Down|Drop through a platform','□ / R2|Fire','P2 ✕|Start a two-player duel'],
+ galapagos:['Left stick / D-pad|Walk or swim','✕|Jump or swim up','□|Grab or release ladder','△|Full map or follow'],
+ tetris:['Left stick / D-pad|Move • Down soft drops','✕ / R1|Rotate','□ / R2|Hard drop','△|Switch piece sets'],
+ pokemon:['Left stick / D-pad|Walk or select a move','✕|Interact or confirm','△|Practice battle','□|Return to town'],
+ board:['✕|Roll for your trainer','△|Cycle view','L1 / R1|Move your token one space','□|Full board','○|Rules','Two controllers|Passes the turn automatically'],
+ vacuum:['Left stick / D-pad|Move','Right stick|Aim','R2|Fire at aim • Auto aim with stick centered','✕|Assisted fire','□ / R1|Next gun','○ / L2|Throw grenade','△|Change view'],
+ bulldozer:['Left stick / D-pad|Drive and push','○ / □|Undo last push','△|Switch layout'],
+ reverse:['Left stick / D-pad|Move','✕|Jump','L2 / □|Hold to rewind','Up / Down|Change rewind speed','△|Extra jump on or off'],
+ 'reverse-time':['Left stick / D-pad|Move','✕|Start or stop recording','□ / L2|Play backward','△|Challenge or free play'],
+ wolfman:['Left stick / D-pad|Move the bar','✕ / R2|Hold to shuffle • Release to drop','△|Challenge or free play'],
+ crosshair:['Left stick / D-pad|Move sight','Right stick|Fine aim','✕ / R2|Fire','△|Challenge or free play']
+}
+const shared=['runner-original','runner','racing','unpong','fight','board']
+const symbol=['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→','PS','Touch']
+const names=['Cross  ✕','Circle  ○','Square  □','Triangle  △','L1','R1','L2','R2','Create','Options','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right']
+const gameTitle={
+ library:'Controller check',runner:'Runner · Afterimage',trial:'The Juju Trial',siege:'Tower · Decker’s Hill'
+}
+
+let id='',h={},live=[],devices=[],outputs=[],prev=[],count=0,loaded=false,ready=false,apiIssue='',lastIssues='',frozen=false
+let openNow=false,wasPaused=false,pointerEl,button,host,root,modal,navIndex=0,lastNav=0,dirHeld=0,wizard=null
+let actions=[],lastCard=-1,testing=false,showTimer=0
+const el=x=>document.getElementById(x),cs=x=>root.querySelector(x),all=x=>Array.from(root.querySelectorAll(x)),cap=(x,m,n)=>Math.min(Math.max(x,m),n)
+const ls=(k,def=null,which='localStorage')=>{try{return JSON.parse(window[which].getItem('arc.'+k))??def}catch{return def}}
+const save=(k,v,which='localStorage')=>{try{window[which].setItem('arc.'+k,JSON.stringify(v))}catch{}}
+const order=ls('padOrder',[],'sessionStorage')
+const memory=new Map(),blocked=new Set(),slots=[]
+let firstSample=true
+const press=b=>b===1||!!b?.pressed||(b?.value||0)>.35
+function sample(){
+ try{
+  if(typeof navigator.getGamepads!=='function'){apiIssue='This browser has no Gamepad API. Try touch controls.';return []}
+  const arr=Array.from(navigator.getGamepads()||[]).filter(p=>p&&p.connected!==false&&p.buttons&&p.axes)
+  apiIssue='';return arr.slice(0,4)
+ }catch(e){apiIssue='This browser blocked gamepad access. Open the arcade directly over HTTPS or play by touch.';return []}
+}
+function signature(p){return [p.id||'controller',p.buttons.length,p.axes.length,p.mapping||'raw'].join('/')}
+function binding(p){
+ const sig=signature(p)
+ if(!memory.has(sig)){const v=ls('layout3.'+sig);memory.set(sig,v&&Array.isArray(v.stick)&&Array.isArray(v.btn)?v:null)}
+ return memory.get(sig)
+}
+const value=(p,v)=>v==null?0:typeof v==='number'?+press(p.buttons[v]):v.hat!=null?+(Math.abs((p.axes[v.a]??v.base)-v.hat)<.08):((p.axes[v.a]??v.base)-v.base)*v.sign
+function readPad(p,i){
+ const layout=binding(p),axes=[0,1,2,3].map((j)=>{
+  let a=layout?.stick[j],v=a?value(p,a):(p.axes[j]||0)
+  return !Number.isFinite(v)||Math.abs(v)<.19?0:cap(v,-1,1)
+ })
+ const buttons=Array.from({length:18},(_,j)=>{
+  let n=layout?.btn[j]??j,pressed=value(p,n)>.45
+  const depth=typeof n==='number'?p.buttons[n]?.value:(n&&value(p,n)/(n.base<-.7?2:1))
+  return {pressed,value:cap(depth||+pressed,0,1)}
+ })
+ const b=buttons.map(v=>v.pressed),last=prev[i]?.index===p.index?prev[i]:null
+ const x=b[14]?-1:b[15]?1:Math.abs(axes[0])>.38?Math.sign(axes[0]):0,y=b[12]?-1:b[13]?1:Math.abs(axes[1])>.38?Math.sign(axes[1]):0
+ const active=b.some(Boolean)||!!(x||y||axes[2]||axes[3])
+ const q={index:p.index,axes,buttons,b,x,y,lx:axes[0],ly:axes[1],rx:axes[2],ry:axes[3],active,
+  moved:!!(x!==last?.x||y!==last?.y),hit:(...indices)=>indices.some(n=>b[n]&&!last?.b[n]),btn:(...indices)=>indices.some(n=>b[n])}
+ return q
+}
+function seat(raw){
+ const now=new Set(raw.map(p=>p.index))
+ let missing=false
+ for(let i=0;i<slots.length;i++){
+  if(slots[i]!=null&&!now.has(slots[i])){missing=true;blocked.delete(slots[i]);slots[i]=null;prev[i]=null}
+ }
+ // Keep a second player's identity when the first pad drops or the browser leaves holes.
+ for(let p of raw){
+  if(slots.includes(p.index))continue
+  let index=order.indexOf(p.index)
+  if(index<0||slots[index]!=null||index>=4){index=0;while(slots[index]!=null)index++}
+  slots[index]=p.index
+ }
+ if((firstSample||!prev.some(Boolean))&&raw.length===1&&slots[0]==null&&(id==='library'||!shared.includes(id))){
+  slots.length=0;slots.push(raw[0].index)
+ }
+ if(raw.length&&order.join(',')!==slots.join(',')&&raw.length===slots.length&&slots.every(x=>x!=null)){
+  order.splice(0,order.length,...slots);save('padOrder',order,'sessionStorage')
+ }
+ if(missing&&!openNow&&id!=='library'){
+  h.pause?.(true);h.release?.();hideCursor()
+  flash('Controller disconnected · Press Create for players')
+ }
+ return Array.from({length:slots.length},(_,i)=>raw.find(p=>p.index===slots[i])||null)
+}
+function swap(){
+ if(!devices.length)return
+ const n=slots.findIndex((v,i)=>i>0&&v!=null)
+ if(n<0)return
+ ;[slots[0],slots[n]]=[slots[n],slots[0]]
+ while(slots.length&&slots.at(-1)==null)slots.pop()
+ order.splice(0,order.length,...slots);save('padOrder',order,'sessionStorage')
+ prev=[];lock();flash('Player order changed');lastIssues=''
+}
+function lock(){for(const p of devices)if(p)blocked.add(p.index);outputs=[];h.release?.();hideCursor()}
+function hideCursor(){if(pointerEl)pointerEl.hidden=true}
+function cursor(x,y){
+ if(!pointerEl||openNow||!h.canvas)return
+ const r=h.canvas.getBoundingClientRect()
+ if(!r.width||!r.height)return
+ pointerEl.hidden=false;pointerEl.style.transform='translate3d('+Math.round(r.left+x*r.width/h.canvas.width-10)+'px,'+Math.round(r.top+y*r.height/h.canvas.height-10)+'px,0)'
+}
+function flash(t){
+ let f=cs('#flash');f.textContent=t;f.hidden=false;clearTimeout(showTimer);showTimer=setTimeout(()=>{f.hidden=true},3000)
+}
+function fitDisplay(){
+ if(!h.canvas||id==='runner')return
+ const cab=el('cab'),node=cab||h.canvas.parentElement
+ if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});return}
+ if(cab)cab.classList.toggle('full')
+ else{
+  node.style.setProperty('--game-ratio',String(h.canvas.width/h.canvas.height))
+  node.classList.toggle('arc-fit')
+ }
+ const on=node.classList.contains(cab?'full':'arc-fit')
+ document.body.classList.toggle('arc-focus',on)
+ if(on)flash('Click R3 again to restore the page')
+}
+function buttonsUI(){
+ lastIssues=''
+ const a=[]
+ const option=(label,fn,stay=false)=>a.push({label,fn,stay})
+ option(id==='library'?'Back to games':'Close controls',()=>{})
+ if(testing)option('Use menus',()=>{testing=false;lock()},true)
+ if(id!=='library'){
+  option('Arcade',()=>{location.href=(location.protocol==='file:'?'https://cgreeff.github.io/classic-arcade/':(h.home||'./'))+(window.ArcadePads.duo?'#two':'')})
+  if(h.restart)option('Restart',()=>h.restart())
+  if(id!=='runner')option('Fit screen',fitDisplay)
+  for(let [name,f]of h.actions?.()||[])option(name,f)
+ }
+ if(!testing)option('Test inputs',()=>{testing=true;lock()},true)
+ if(devices.some((p,i)=>i>0&&p))option(devices[0]?'Swap P1 and P2':'Use as P1',swap,true)
+ if(devices.some(Boolean))option('Map buttons',()=>startWizard(),true)
+ if(devices.some(p=>p&&binding(p)))option('Default mapping',()=>{
+  for(const p of devices)if(p){let s=signature(p);memory.set(s,null);save('layout3.'+s,null)}
+  lock();flash('Browser mapping restored')
+ },true)
+ actions=a;const box=cs('#actions');box.replaceChildren()
+ a.forEach(({label},j)=>{let b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>action(j);box.append(b)})
+ focusAction(0)
+}
+function focusAction(j){
+ navIndex=(j+actions.length)%actions.length
+ all('#actions button').forEach((b,i)=>b.classList.toggle('selected',i===navIndex))
+ const b=all('#actions button')[navIndex]
+ if(b&&openNow&&modal.open)b.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function action(i){
+ const a=actions[i];if(!a)return
+ if(!a.stay)closeMenu()
+ a.fn()
+ if(a.stay&&!wizard)buttonsUI()
+}
+function setPanel(force){
+ if(openNow)return
+ testing=force===true
+ wasPaused=!!h.paused?.()
+ if(!wasPaused)h.pause?.(true)
+ openNow=true;lock();buttonsUI();modal.showModal()
+ cs('#sheet').scrollTop=0;updatePanel(true)
+}
+function closeMenu(){
+ if(!openNow)return
+ if(wizard){wizard=null;cs('#calibrate').hidden=true;cs('#normal').hidden=false}
+ openNow=false;testing=false;modal.close();lock();if(!wasPaused)h.pause?.(false)
+ if(id!=='library'&&h.canvas)h.canvas.focus({preventScroll:true})
+}
+function startWizard(){
+ wizard={phase:'select',index:null,button:0,neutral:0}
+ cs('#calibrate').hidden=false;cs('#normal').hidden=true;cs('#skip').hidden=true
+ cs('#prompt').textContent='Press ✕ on the controller to set up.'
+ cs('#hint').textContent='This layout is saved here for controllers of the same model.'
+ lock()
+}
+const sequence=[0,1,2,3,4,5,6,7,8,9,12,13,14,15,'Left stick right','Left stick down','Right stick right','Right stick down']
+function resetWizard(){wizard=null;cs('#calibrate').hidden=true;cs('#normal').hidden=false;buttonsUI();lock()}
+function calibrate(){
+ const w=wizard
+ if(!w)return
+ if(w.phase==='select'){
+  const p=devices.find(v=>v&&!blocked.has(v.index)&&Array.from(v.buttons).some(press))
+  if(!p)return
+  w.index=p.index;w.phase='center';w.map={btn:[],stick:[]};cs('#prompt').textContent='Release every button and center the sticks.'
+  return
+ }
+ const p=devices.find(v=>v?.index===w.index)
+ if(!p){resetWizard();return}
+ if(w.button>=sequence.length){
+  let sig=signature(p);memory.set(sig,w.map);save('layout3.'+sig,w.map);resetWizard();flash('Button layout applied');return
+ }
+ const a=Array.from(p.axes),j=Array.from(p.buttons).findIndex(press)
+ if(w.phase==='center'){
+  if(j>=0){w.neutral=0;return}
+  if(++w.neutral<12)return
+  w.base=a;w.phase='ready';cs('#skip').hidden=false
+ }
+ let axis=a.map((v,i)=>v-w.base[i]).findIndex(v=>Math.abs(v)>.62)
+ if(w.phase==='release'){
+  if(j<0&&axis<0&&++w.neutral>=3){w.phase='ready';w.neutral=0}
+  return
+ }
+ const n=sequence[w.button]
+ cs('#prompt').textContent=typeof n==='number'?'Press '+names[n]:n
+ cs('#hint').textContent='Step '+(w.button+1)+' of '+sequence.length+' · Release after each step. Skip keeps the browser default.'
+ const v=axis<0?null:{a:axis,base:w.base[axis],sign:Math.sign(a[axis]-w.base[axis])}
+ if(typeof n==='string'){if(!v)return;w.map.stick[w.button-14]=v}
+ else if(j>=0)w.map.btn[n]=j
+ else if(v&&(n===6||n===7||n>=12))w.map.btn[n]=n>=12&&Math.abs(v.base)>1?{...v,hat:a[axis]}:v
+ else return
+ w.button++;w.phase='release';w.neutral=0
+}
+function updatePanel(force){
+ const key=slots.join(',')+'|'+apiIssue
+ if(force||key!==lastIssues){
+  if(!force&&!wizard)buttonsUI()
+  lastIssues=key
+  cs('#testing').hidden=!testing
+  cs('#footer').hidden=testing
+  cs('#advice').textContent=apiIssue||(count===0?'No controller input yet. While parked, tap this page and press ✕ on each paired controller. If both work in Tesla Arcade but neither appears here, the vehicle browser may not share them with websites. Touch controls still work.':count===1?'Only one pad? In the truck’s Bluetooth menu, check whether a phone is using the second connection. Press ✕ on the other controller.':'Press a button on each controller to check its player number. Use Swap P1 and P2 to switch places.')
+ }
+ for(let i=0;i<2;i++){
+  const q=live[i],p=devices[i],card=cs('#p'+i)
+  card.classList.toggle('online',!!p)
+  const title=p?(binding(p)?'Custom':p.mapping==='standard'?'Standard':'Browser layout'):'Waiting'
+  card.querySelector('small').textContent=title
+  const label=q?symbol.filter((_,j)=>q.b[j]).join(' + ')||((q.lx||q.ly||q.rx||q.ry)?'Stick movement':'Ready'):'Press ✕'
+  const out=card.querySelector('output')
+  if(out.textContent!==label)out.textContent=label
+  card.querySelectorAll('i').forEach((n,j)=>{n.classList.toggle('on',!!q?.b[j])})
+  card.querySelectorAll('b').forEach((n,j)=>{n.style.transform='translate('+((q?.axes[j*2]||0)*10)+'px,'+((q?.axes[j*2+1]||0)*10)+'px)'})
+ }
+}
+function navigate(q,now){
+ const d=q.x||q.y
+ if(!d){dirHeld=0;return false}
+ if(d!==dirHeld||q.moved){dirHeld=d;lastNav=now+340;return true}
+ if(now>=lastNav){lastNav=now+145;return true}
+ return false
+}
+function setCard(n,scroll=true){
+ const cards=[...document.querySelectorAll('#games article')]
+ if(!cards.length)return
+ const k=cap(n,0,cards.length-1)
+ cards.forEach((c,i)=>c.classList.toggle('controller-pick',i===k))
+ lastCard=k
+ if(scroll){
+  const rect=cards[k].getBoundingClientRect()
+  if(rect.bottom>innerHeight-20||rect.top<26)cards[k].scrollIntoView({block:'center',behavior:'instant'})
+ }
+}
+function homePad(q,now){
+ const cards=[...document.querySelectorAll('#games article')]
+ if(!cards.length){if(q.hit(1,3,4,5))h.tab?.(0);return}
+ if(q.hit(1,3,4,5)){
+  h.tab?.(q.hit(3)?2:q.hit(1)?0:q.hit(4)?-1:1);setCard(0);return
+ }
+ const k=cards.findIndex(c=>c.classList.contains('controller-pick'))
+ if(k<0){
+  const chosen=cards.findIndex(c=>c.id===ls('lastGame','','sessionStorage'))
+  setCard(Math.max(0,chosen),q.active)
+  if(!q.active||q.hit(0))return
+ }
+ if(navigate(q,now)){
+  const cols=cards.filter(c=>c.offsetTop===cards[0].offsetTop).length||1
+  setCard(lastCard+(q.y?cols*q.y:q.x))
+ }else if(q.hit(0)){
+  const c=cards[lastCard];if(c){save('lastGame',c.id,'sessionStorage');c.querySelector('.play').click()}
+ }
+}
+function candidates(signal){return signal.find(x=>x?.active)||signal.find(Boolean)}
+function tick(dt){
+ if(!ready)return
+ const raw=sample(),now=performance.now()
+ devices=seat(raw);live=devices.map((p,i)=>p?readPad(p,i):null)
+ const n=raw.length
+ if(n!==count||!loaded){
+  count=n;loaded=true;button.querySelector('span').textContent=(id==='library'?'Controllers':'Pads')+(n?' · '+n:'')
+  button.classList.toggle('paired',!!n)
+  if(id==='library'){
+   document.body.classList.toggle('pad-online',!!n)
+   if(!n)document.querySelectorAll('.controller-pick').forEach(c=>c.classList.remove('controller-pick'))
+  }
+ }
+ if(firstSample)for(let q of live)if(q?.active)blocked.add(q.index)
+ firstSample=false
+ for(let p of live)if(p&&!p.b.some(Boolean))blocked.delete(p.index)
+ const disabled=frozen||document.hidden
+ const unblocked=live.map(q=>!q||blocked.has(q.index)||disabled?null:q)
+ const pad=candidates(unblocked),beforeOpen=openNow
+ if(pad?.active&&!openNow&&h.canvas&&!document.body.classList.contains('using-pad'))document.body.classList.add('using-pad')
+ outputs=unblocked.map((q,i)=>q||empty(i))
+ if(disabled){outputs=[];prev=live;return}
+ if(wizard)calibrate()
+ else if(openNow&&testing){
+  if(unblocked.some(q=>q?.hit(9)))closeMenu()
+ }
+ else if(pad){
+  const access=unblocked.find(q=>q&&(q.hit(8)||q.btn(4)&&q.btn(5)&&q.hit(4,5)))
+  if(access){if(openNow)closeMenu();else setPanel()}
+  else if(openNow){
+   if(pad.hit(1,9))closeMenu()
+   else if(pad.hit(0))action(navIndex)
+   else if(navigate(pad,now))focusAction(navIndex+(pad.x||pad.y))
+   else if(pad.ry)cs('#sheet').scrollTop+=pad.ry*dt*480
+  }else if(id==='library'){
+   if(pad.hit(9))setPanel(true)
+   else homePad(pad,now)
+  }
+ }
+ if(openNow){outputs=[];updatePanel(false)}
+ else if(!beforeOpen&&id!=='library'){
+  const a=unblocked[0]||empty(0),b=unblocked[1]||empty(1)
+  if(a.hit(11)&&id!=='runner'){fitDisplay();lock()}
+  else if(h.options!==false&&unblocked.some(q=>q?.hit(9))){h.pause?.(!h.paused?.());lock()}
+  else if(h.paused?.()&&h.options!==false){if(pad?.hit(0,1)){h.pause(false);lock()}}
+  else h.frame?.(a,b,dt)
+ }
+ prev=live
+}
+function empty(i){return {index:-10-i,b:[],x:0,y:0,lx:0,ly:0,rx:0,ry:0,buttons:[],axes:[0,0,0,0],btn:()=>false,hit:()=>false,active:false,moved:false}}
+
+function attach(key,hooks={}){
+ id=key;h=hooks
+ const library=id==='library'
+ const style=document.createElement('style')
+ style.textContent=outerStyle
+ document.head.append(style)
+ button=document.createElement('button');button.id='arc-pads';button.type='button';button.title='Controller check and game controls'
+ button.innerHTML='<svg width="25" height="19" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3Q3 3 2 10L1.5 15Q2 20 6 17L10 13H18L22 17Q26 20 26.5 15L26 10Q25 3 22 3Z"/><path d="M5 8H11M8 5V11M18 9H20M21 6H23"/></svg><span>Controllers</span>'
+ let slot=el('padslot')||el('tools')||document.querySelector('#cab + nav')||document.querySelector('aside')
+ if(!slot){slot=document.body;button.classList.add('pad-float')}
+ if(slot.tagName==='ASIDE')slot.append(button)
+ else slot.prepend(button)
+ button.onclick=()=>{button.blur();setPanel(library)}
+ host=document.createElement('div')
+ host.id='arc-padbox'
+ ;(el('cab')||document.body).append(host)
+ root=host.attachShadow({mode:'open'})
+ root.innerHTML='<style>'+innerStyle+'</style><div id="pointer" hidden></div><div id="flash" hidden role="status"></div><dialog aria-label="Controllers"><header><div><small>CLASSIC ARCADE &nbsp; / &nbsp; DUALSENSE</small><h2></h2></div><button id="close" aria-label="Close controls">×</button></header><div id="sheet"><div id="normal"><div id="testing" hidden>Test mode · Move both sticks and press buttons. Options returns to the games.</div><div id="actions"></div><div id="players"></div><p id="advice"></p><div id="guide"></div><p id="footer"></p></div><div id="calibrate" hidden><h3 id="prompt"></h3><p id="hint"></p><button id="cancel">Cancel</button> <button id="skip">Skip step</button></div></div></dialog>'
+ pointerEl=cs('#pointer');modal=cs('dialog')
+ cs('h2').textContent=gameTitle[id]||document.title.split(' · Classic')[0]
+ cs('#footer').textContent=library?'Both players can test buttons here. Close with ○, then use ✕ to play.':'Create or L1 + R1 opens this guide. Use the D-pad to choose an action, ✕ to confirm, ○ to close and the right stick to scroll.'
+ let info=[...(guides[id]||[])]
+ if(!library){info.push('Options|Pause or resume','Create|Controls, settings and Arcade');if(id!=='runner')info.push('R3|Click right stick to fit the display')}
+ cs('#guide').innerHTML=info.map(t=>'<div><strong>'+t.split('|')[0]+'</strong><span>'+t.split('|')[1]+'</span></div>').join('')
+ cs('#players').innerHTML=[0,1].map(i=>'<section id="p'+i+'"><div class="player"><em>P'+(i+1)+'</em><output></output><small></small></div><div class="live"><div class="sticks"><span><b>L</b></span><span><b>R</b></span></div><div class="keys">'+symbol.slice(0,16).map(s=>'<i>'+s+'</i>').join('')+'</div></div></section>').join('')
+ cs('#close').onclick=closeMenu;cs('#cancel').onclick=resetWizard
+ cs('#skip').onclick=()=>{if(wizard)wizard.button++}
+ modal.addEventListener('cancel',e=>{e.preventDefault();closeMenu()})
+ modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu()}})
+ addEventListener('keydown',e=>{if(!openNow)return;e.stopImmediatePropagation();if(e.code==='Escape'){e.preventDefault();closeMenu()}},true)
+ addEventListener('pointerdown',()=>{hideCursor();document.body.classList.remove('using-pad')},true)
+ if(id==='siege'||id==='trial'){
+  let back=document.createElement('button');back.id='arc-restore';back.textContent='Restore view';back.onclick=fitDisplay;document.body.append(back)
+ }
+ el('exit')?.addEventListener('click',()=>{document.body.classList.remove('arc-focus')})
+ el('full')?.addEventListener('click',()=>{document.body.classList.remove('arc-focus')})
+ const lose=()=>{frozen=true;lock();if(!openNow&&count)h.pause?.(true)}
+ const gain=()=>{frozen=false;firstSample=true}
+ addEventListener('blur',lose);addEventListener('focus',gain);addEventListener('pageshow',gain)
+ document.addEventListener('visibilitychange',()=>document.hidden?lose():gain())
+ if(library){
+  document.addEventListener('click',e=>{const c=e.target.closest?.('#games article');if(c)save('lastGame',c.id,'sessionStorage')},true)
+  if(location.hash==='#controllers')setPanel(true)
+  addEventListener('hashchange',()=>{if(location.hash==='#controllers')setPanel(true)})
+ }
+ ready=true
+ if(!h.manual){
+  let stamp=0
+  function poll(t){tick(cap((t-stamp)/1000,0,.05));stamp=t;requestAnimationFrame(poll)}
+  requestAnimationFrame(poll)
+ }
+}
+const outerStyle="#arc-pads{appearance:none;display:inline-flex;gap:8px;align-items:center;justify-content:center;align-self:center;position:relative;border:1px solid #555667;background:#202332;color:#f6f2e7;box-shadow:none;font:650 14px/1.25 system-ui,sans-serif;letter-spacing:0;text-transform:none;min-height:38px;border-radius:8px;cursor:pointer;padding:8px 12px;white-space:nowrap;max-width:185px;margin:0;touch-action:manipulation}\n#arc-pads.paired svg{color:#75e3ac}#arc-pads:hover,#arc-pads:focus-visible{outline:2px solid #ffc759;outline-offset:2px}\n#arc-pads.pad-float{position:fixed;z-index:70;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));opacity:.85;min-height:32px;padding:5px 8px}\n#arc-padbox{position:absolute;width:0;height:0;z-index:2147483600;inset:0 auto auto 0}\n#padslot{display:flex;align-items:center;gap:15px}#padslot #arc-pads{min-height:42px;background:#191a26}\n#games article.controller-pick{outline:3px solid var(--gold,#ffc156);outline-offset:4px;box-shadow:0 6px 26px #050615}\n#games article.controller-pick .play{background:#ffe2a5}\n.pad-hints{display:none;gap:18px;flex-wrap:wrap;color:#d1d1de;font-size:14px;margin-bottom:20px}\n.pad-hints b{color:#ffce74}.pad-online .pad-hints{display:flex}\n#two{white-space:nowrap}\n@media(max-width:790px){#padslot .side{display:none}#padslot #arc-pads{padding:5px 9px;font-size:13px}#arc-pads.pad-float span{display:none}.tabs #two{white-space:normal}.pad-hints{gap:6px 14px;font-size:13px}}\n@media(max-width:540px){#arc-pads{font-size:12px;padding:6px 9px}#padslot #arc-pads{min-height:35px}#padslot{gap:0}.tabs button{padding-inline:4px!important;font-size:12px!important}#padslot #arc-pads span{font-size:12px}.tabs#x{width:100%}}\n@media(max-width:359px){#padslot #arc-pads span{display:none}.tabs{flex-wrap:wrap}}\n\nbody.using-pad #cab.full #pad,body.using-pad #cab:fullscreen #pad,body.using-pad .arc-fit .touch{display:none!important}\nbody .arc-fit{position:fixed!important;inset:0!important;z-index:200!important;margin:auto!important;width:min(100vw,calc(100dvh * var(--game-ratio)))!important;height:fit-content!important;max-height:100dvh;max-width:none!important;border:0!important;border-radius:0!important;box-shadow:0 0 0 200vmax #08090f!important}\nbody .arc-fit canvas{width:100%!important;height:auto!important}\n#arc-restore{display:none;position:fixed;top:8px;right:8px;z-index:201;padding:7px 11px;border:1px solid #fff3;border-radius:6px;color:#fff;background:#121629b8;font:600 13px/1.3 system-ui;cursor:pointer}\nbody.arc-focus #arc-restore{display:block}\nbody.arc-focus #arc-padbox{z-index:2147483599}\n"
+const innerStyle=":host{color-scheme:dark;font:15px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:0;text-transform:none;text-align:left;color:#f7f3e9}\n*,*::before,*::after{box-sizing:border-box} [hidden]{display:none!important}\ndialog{color:inherit;font:inherit;margin:auto;width:min(850px,95vw);max-width:96vw;max-height:93vh;max-height:93dvh;padding:0;border:1px solid #535568;border-radius:17px;background:#151620;box-shadow:0 30px 100px #060810bf;overflow:hidden}\ndialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#03040ce6}\nheader,.player,.live,.sticks,#actions{display:flex;align-items:center}header{justify-content:space-between;gap:16px;border-bottom:1px solid #35374a;padding:17px 24px}\nheader small{color:#ffcb6b;font:700 12px/1.1 Consolas,monospace;letter-spacing:.14em}\nh2,h3{margin:3px 0 0;color:#fff7e6;font-size:clamp(20px,3vw,27px);line-height:1.16}\n#sheet{overflow:auto;overscroll-behavior:contain;padding:18px 24px 22px;min-height:0}\nbutton{color:#eeeef5;background:#222433;border:1px solid #484b5f;cursor:pointer;padding:10px 14px;border-radius:8px;font:650 14px/1.32 system-ui,sans-serif;min-height:41px;touch-action:manipulation}\nbutton:focus-visible{outline:2px solid #ffe6a6;outline-offset:2px}button:hover{background:#32344a}\n#close{font-size:24px;padding:2px 12px}button.selected{background:#ffc45a;color:#201607;border-color:#ffc45a}\n#actions{gap:7px;flex-wrap:wrap;margin-bottom:18px}\n#players,#guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}\nsection{padding:13px 14px 15px;background:#1e202d;border:1px solid #3a3c50;border-radius:12px;--accent:#71d6ff}\nsection+p,section+section{--accent:#ff9e86}\n.player{gap:10px;min-height:26px}em{background:#363949;color:#b6b8c8;border-radius:5px;padding:4px 8px;font:bold 15px/1.2 monospace}.online em{background:var(--accent);color:#141524}\noutput{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}.player small{color:#b8b9c7;margin-left:auto;font-size:12px;white-space:nowrap}\n.live{gap:12px;margin-top:12px}.sticks{gap:6px}.sticks span{display:grid;place-items:center;width:45px;height:45px;background:#0f111b;border-radius:50%;box-shadow:inset 0 0 0 1px #45475a}\n.sticks b{font:600 12px/24px system-ui;border-radius:50%;width:24px;text-align:center;background:#494d62;color:#ebeafe}.online b{background:var(--accent);color:#111722}\n.keys{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}\ni{font:600 12px/23px system-ui;color:#c9cbd7;background:#313448;border-radius:5px;white-space:nowrap;text-align:center}\ni:nth-child(9),i:nth-child(10){grid-column:span 2}i:nth-child(-n+4),i:nth-child(n+13){font-size:16px}i.on{background:var(--accent);color:#101420}\np{color:#cacbda;margin:13px 0 16px}#guide{column-gap:22px;row-gap:0}\n#guide>div{border-top:1px solid #393b4b;display:grid;grid-template-columns:minmax(80px,37%) 1fr;gap:10px;padding:10px 0;align-items:center;font-size:14px}\nstrong{color:#ffd281}#footer{color:#abadc0;font-size:13px;margin-bottom:0}\n#pointer{position:fixed;top:0;left:0;pointer-events:none;width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #111,0 1px 7px #0007;z-index:100}\n#pointer::after{content:\"\";position:absolute;background:#ffca53;inset:5px;box-shadow:0 0 0 1px #111;border-radius:50%}\n#flash{position:fixed;pointer-events:none;background:#171a27;color:#fff3d6;border:1px solid #5f6276;top:12px;max-width:90vw;left:50%;transform:translateX(-50%);border-radius:10px;padding:10px 14px;z-index:200;font-size:14px;width:max-content}\n@media(max-width:780px){#players,#guide{grid-template-columns:1fr}.live{gap:10px}header,#sheet{padding:12px 15px}.sticks span{width:39px;height:39px}section{padding:10px}#guide>div{padding:8px 0}i{font-size:11px}.keys{gap:3px}}\n@media(max-width:420px){.sticks{gap:3px;flex-direction:column}.player small{font-size:11px}button{font-size:13px;padding:8px 10px}}\n@media(max-height:550px){header{padding:9px 14px}header small{display:none}#sheet{padding:12px 14px}#actions{margin-bottom:10px}button{min-height:33px;padding:7px 10px}}\n#testing{background:#1c3640;color:#9cecd5;padding:10px 12px;font-weight:650;border-radius:8px;margin-bottom:13px}#testing[hidden]{display:none}\n"
+window.ArcadePads={attach,tick,players:()=>outputs,device:i=>!!devices[i],cursor,hideCursor,flash,lock,menu:setPanel,inMenu:()=>openNow,duo:new URLSearchParams(location.search).get('players')==='2'}
+})()
+
+</script>
+<script>
 (async()=>{
 'use strict'
 const pack={"id":"tetris","meta":{"block_spr":[0,0,32,32,1,1,0,31,31,0],"floor_spr":[0,0,32,32,1,1,0,31,31,0],"square_block_spr":[0,0,64,64,1,1,0,63,63,0],"line_block_V_spr":[0,0,32,128,1,1,0,31,127,0],"line_block_H_spr":[0,0,128,32,1,1,0,127,31,0]},"images":{"block_spr":"iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAe0lEQVR4Xu2WIRKAIBREV8ebcwiKlyB4FysFAwYsVhzLjqODhWEo+9LfxM7jhz8YkzMaE8IGa2fmJyOnTqiADEyl3YsR8J6xipQ4figWuB93jrEZ2gEZkAEZkAEZkAEZ6G6geBEBJ4CDqY6d05ufAiuAhakV3b9ABWTgAi2CFMUFNGqPAAAAAElFTkSuQmCC","floor_spr":"iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAMklEQVR4Xu3QQQ0AAAgDsYF/z5Bggk/PwJZWkslj/bh9OUCAAAECBAgQIECAAAECBAgsIRIBP5opfAAAAAAASUVORK5CYII=","square_block_spr":"iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABKklEQVR4Xu2aMQrCUBBEV/FEkutZ5RA2XiKFd7FNo4UWsbGNaDHYbAjEDAszDwJ/qyVv9vMhP5u2HcdYmev1FsfjCfUvbXvAei2m+m+xEsUCRIMHFgAVouyy977fI/oe5SKGAcvZsPqnAj4v33Uo6bD6y28BC6DPdjEsoFggdCyArrwYFlAsEDoWQFdeDAsoFggdC6ArL4YFFAuETvpFKOIVEU9Uy3hgNR9O/wkBl4g4o+LD6S+/BSyAP9q1sIBaefBJT4Gm2X+ffzB1P5/B6i8/ARaAmRPFAkSDB+kpwLqfz2D1TwWw7uczWP3lt4AFYOZEsQDR4IEFQIUoFiAaPLAAqBDFAkSDBxYAFaJYgGjwIP0ixLqfz/H/AZT/E+S3gAVgy4liAaLBgzeHPE1lre5FLQAAAABJRU5ErkJggg==","line_block_V_spr":"iVBORw0KGgoAAAANSUhEUgAAACAAAACACAYAAABqZmsaAAAA+UlEQVR4Xu2YIQ7CUBBEp4Sb9xA1XKKCu2BriiiiNdgSzIZAFtP8HfNG/VWdvD/N30zX9/uuxprnu4bhEvOnTnEyCQMQOGfZWxZpmmI8pHWN449SA++Pj2OMzUQGIAABCEAAAhCAgJ1AuhFJT0lbTMf0iNO3/hi4SbrG1Er2K8AABDr6gfghTcKAnUD6FtAPVMmeAQxAAAIQgAAEIGAnkK5k9ANVsmcAA3YC9AP2K8CAnUD6GNEPVMmeAQxAAAIQgAAEIGAnkK5k9ANVsmcAA3YC9AP2K8CAnUD6GNEPVMmeAQxAAAIQgAAEIGAnkK5k9ANVsmcAA3YCLz7OUxH2+W9fAAAAAElFTkSuQmCC","line_block_H_spr":"iVBORw0KGgoAAAANSUhEUgAAAIAAAAAgCAYAAADaInAlAAAAyklEQVR4Xu3aIQ6DQBBA0WnTa1ftITC9BKJ3qcVQAYKaWpqaSc02JIQ1/z+1qyYMP8FwKmVd42Dj+Iyuu+X9VynXPB/F+fX9n/MkJAOAMwA4A4AzALhL7fmnKWIY8rrLsuRxM+e32X81gO/L7/u8Nuf8Nvv3EwBnAHAGAGcAcAYAZwBwBgBnAHAGAGcAcAYAZwBwBgBnAHAGAGcAcAYAV/0jKOIdEa+87TPnaTvnt9j/nwAeEXHPW3vOb7F/PwFwBgBnAHAGAGcAcB92TE25hh6SrAAAAABJRU5ErkJggg=="},"rooms":{"room0":{"w":320,"h":640,"bg":[],"clr":12632256,"tiles":[],"views":[],"objs":[["floor",0,608],["floor",32,608],["floor",64,608],["floor",96,608],["floor",128,608],["floor",160,608],["floor",192,608],["floor",224,608],["floor",256,608],["floor",288,608],["controller",0,0]]}},"objects":{"floor":["floor_spr",0,1,1],"controller":[null,0,1,0],"square_block":["square_block_spr",0,1,1],"block_single":["block_spr",0,1,1],"line_block":["line_block_V_spr",0,1,1]},"catalogue":[["block_spr","Main save"],["floor_spr","Main save"],["square_block_spr","Main save"],["line_block_V_spr","Main save"],["line_block_H_spr","Main save"]]};
@@ -68,7 +473,7 @@ function label(t,x,y,px=18,color='white',align='center',outline=0){
  gfx.fillStyle=color;gfx.fillText(String(t),x,y);gfx.restore()
 }
 const down=k=>held.has(k)||pressed.has(k)||[...taps.values()].includes(k)
-const pads=()=>Array.from(navigator.getGamepads?.()||[]).filter(Boolean)
+const pads=()=>window.ArcadePads.players()
 const point=e=>{const r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]}
 const inRect=(x,y,a,b,w,h)=>x>=a&&x<a+w&&y>=b&&y<b+h
 function clear(){pressed.clear();held.clear();taps.clear();document.querySelectorAll('#pad button.active').forEach(el=>el.classList.remove('active'))}
@@ -110,7 +515,7 @@ function run(step,render,rate=30,debug=()=>({})){
  if(location.search.includes('qa'))window.testGame=()=>({...debug(),paused,tickNo})
  function loop(now){
   const dt=Math.min(.105,(now-(lastTime||now))/1000);lastTime=now;acc+=dt
-  while(acc>=1/rate){step();pressed.clear();acc-=1/rate;if(!paused)tickNo++}
+  while(acc>=1/rate){window.ArcadePads.tick(1/rate);step();pressed.clear();acc-=1/rate;if(!paused)tickNo++}
   render();requestAnimationFrame(loop)
  }
  document.body.dataset.ready='yes';render();requestAnimationFrame(loop)
@@ -199,13 +604,138 @@ function burst(p,n=9,color='#f6bb54'){
 function fx(){for(const p of particles)fill(p.color,p.x,p.y,3,3)}
 function reset(){clear();pointer.down=pointer.tap=false;cam={x:0,y:0,z:1};particles=[];age=ttl=tickNo=0;over=toast='';started=false;s={};setPause(false);init()}
 function axis(p,dir){return p.axes[dir]||0}
-function pad(){
- prev=controller;controller=new Set
- const a=pads()[0];if(!a)return
- for(const [i,k]of Object.entries({0:'Space',1:'KeyX',2:'KeyZ',3:'KeyC',4:'KeyQ',5:'KeyE',9:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'}))if(a.buttons[i]?.pressed)controller.add(k)
- for(let j=0;j<2;j++){let v=axis(a,j);if(abs(v)>.32)controller.add(j?(v<0?'ArrowUp':'ArrowDown'):(v<0?'ArrowLeft':'ArrowRight'))}
- if(controller.has('Escape')&&!prev.has('Escape'))setPause(!paused)
+const AP=window.ArcadePads
+function psDrive(index,steer,gas){
+ const p=AP.players()[index]
+ if(!p||index&&!paired())return [steer,gas]
+ if(p.lx&&!p.btn(14,15))steer=p.lx
+ const throttle=(p.buttons[7]?.value||0)-(p.buttons[6]?.value||0)
+ if(Math.abs(throttle)>.10)gas=throttle
+ return [steer,gas]
 }
+let psKeys=new Set(),psPointer=false,lastAim=null
+const optionAt=i=>$('opts').querySelectorAll('button')[i]?.click()
+const canJoin=['unpong','racing','fight'].includes(id)
+function paired(){return id==='fight'?versus:id==='unpong'?level===3:id==='racing'?split:false}
+function joinPads(){
+ if(!canJoin||paired())return
+ for(let n=0;n<4&&!paired();n++)optionAt(0)
+ AP.flash('Two players · P1 and P2 ready');AP.lock()
+}
+function releasePad(){
+ psKeys.clear();controller.clear();prev.clear()
+ if(psPointer){pointer.tap=pointer.down=pointer.active=false;psPointer=false}
+ if(id==='battlefield')s.origin=null
+}
+function pad(){prev=controller;controller=new Set(psKeys)}
+function psFrame(a,b,dt){
+ psKeys=new Set()
+ const key=(code,val)=>{if(val)psKeys.add(code)}
+ const axis=(p,wasd=false,vertical=true)=>{
+   key(wasd?'KeyA':'ArrowLeft',p.x<0);key(wasd?'KeyD':'ArrowRight',p.x>0)
+   if(vertical){key(wasd?'KeyW':'ArrowUp',p.y<0);key(wasd?'KeyS':'ArrowDown',p.y>0)}
+ }
+ const held=(code,...nums)=>key(code,a.btn(...nums))
+ const opt=(button,idx)=>{if(a.hit(button))optionAt(idx)}
+ if(over){if(a.hit(0)||b.hit(0)&&paired()||id==='board'&&b.hit(0))reset();return}
+ if(canJoin&&!paired()&&b.hit(0)){joinPads();return}
+ const drag=(on=false,onlyRight=false,automatic=false)=>{
+  const dx=(onlyRight?0:a.btn(14)?-1:a.btn(15)?1:a.lx)+a.rx*(onlyRight?1:.44)
+  const dy=(onlyRight?0:a.btn(12)?-1:a.btn(13)?1:a.ly)+a.ry*(onlyRight?1:.44)
+  if(dx||dy||on||automatic||psPointer){
+   if(!psPointer&&onlyRight&&id==='adventure'){pointer.x=clamp((s.p.x-cam.x)*cam.z,0,W);pointer.y=clamp((s.p.y-cam.y+12)*cam.z,0,H)}
+   let speed=dt*(a.btn(6)?61:320)
+   pointer.x=clamp(pointer.x+dx*speed,2,W-2);pointer.y=clamp(pointer.y+dy*speed,2,H-2)
+   pointer.moved=!!(dx||dy);pointer.active=true;pointer.alt=false
+   if(on&&!psPointer||on&&!pointer.down)pointer.tap=true
+   pointer.down=on;psPointer=true
+   if(id!=='crosshair')AP.cursor(pointer.x,pointer.y)
+  }
+ }
+ if(a.active||b.active&&(paired()||id==='board')||((id==='racing'||id==='sidelines')&&a.buttons.some((v,i)=>(i===6||i===7)&&v.value>.1))){started=true;if(a.hit(0,2,7)||b.hit(0))unlock()}
+ if(id==='racing'||id==='sidelines'){
+  const drivePad=(p,i)=>{axis(p,i);key(i?'KeyW':'ArrowUp',p.btn(7));key(i?'KeyS':'ArrowDown',p.btn(6))}
+  drivePad(a,false);if(paired())drivePad(b,true)
+  if(id==='sidelines'){held('Space',0,5);held('ControlLeft',2)}
+  held('KeyM',3);if(paired())key('KeyM',b.btn(3));opt(1,id==='racing'?2:1)
+ }else if(id==='fight'){
+  const fighter=(p,first)=>{axis(p,first);key(first?'KeyW':'ArrowUp',p.btn(0));key(first?'KeyS':'ArrowDown',p.btn(1));key(first?'KeyF':versus?'Slash':'KeyZ',p.btn(2,7))}
+  fighter(a,versus);if(versus)fighter(b,false)
+ }else if(id==='unpong'){
+  axis(a,paired());if(paired())axis(b);key('Space',a.btn(0)||paired()&&b.btn(0));opt(3,0)
+ }else if(id==='tanks'){
+  if(s.build){
+   axis(a);held('KeyW',0);held('KeyS',1);held('Enter',3);opt(2,1)
+  }else{
+   axis(a,true)
+   if(a.rx||a.ry){lastAim=Math.atan2(a.ry,a.rx);s.aim=true}
+   if(a.btn(4,5))lastAim=null
+   if(lastAim!=null&&(a.rx||a.ry||s.aim)){
+    pointer.x=s.p.x-cam.x+Math.cos(lastAim)*112;pointer.y=s.p.y-cam.y+Math.sin(lastAim)*112;pointer.active=pointer.moved=true
+   }
+   held('ArrowLeft',4);held('ArrowRight',5);held('Space',0,7)
+   if(a.hit(3))key('Digit'+(1+(parts[0]+1)%3),true)
+   if(a.hit(2))key('Digit'+(4+(parts[1]+1)%4),true)
+  }
+ }else if(id==='board'){
+  const two=AP.device(0)&&AP.device(1),turn=s.phase?1-s.turn:s.turn,p=two&&turn?b:a
+  if(a.hit(0)&&two&&turn===1)AP.flash('Player 2 to roll')
+  if(b.hit(0)&&two&&turn===0)AP.flash('Player 1 to roll')
+  key('Enter',p.hit(0));key('Space',a.hit(3)||b.hit(3))
+  for(let i=0;i<2;i++){let q=two?(i?b:a):turn===i?a:null;if(!q)continue
+   key(i?'KeyD':'KeyS',q.hit(4));key(i?'KeyE':'KeyW',q.hit(5))}
+  if(a.hit(2)||b.hit(2))optionAt(1);if(a.hit(1)||b.hit(1))optionAt(2)
+ }else if(id==='battlefield'||id==='id'){
+  drag(a.btn(0,7))
+  held('Space',2)
+  if(id==='battlefield'){held('KeyX',1);opt(3,2)}
+  else{held('KeyQ',4);held('KeyE',5);opt(3,4);if(a.hit(1)){s.buy=-1;ttl=0}if(s.winner&&a.hit(0))reset()}
+ }else if(id==='adventure'){
+  axis(a,true,false);key('KeyW',a.btn(0)||a.y<0);held('Space',2);held('KeyX',1);drag(a.btn(7),true);opt(3,0)
+ }else if(id==='vacuum'){
+  axis(a);held('KeyX',2,5);held('KeyG',6,1);opt(3,0)
+  if((a.rx||a.ry)&&!a.btn(0)){
+   pointer.x=(s.p.x-cam.x)*cam.z+a.rx*110;pointer.y=(s.p.y-cam.y)*cam.z+a.ry*110
+   pointer.active=pointer.moved=true;pointer.down=a.btn(7);pointer.alt=false;psPointer=true
+  }else{
+   if(psPointer){pointer.down=pointer.active=false;psPointer=false;s.aim=false}
+   held('Space',0,7)
+  }
+ }else if(id==='crosshair'){
+  if(a.rx||a.ry){s.x=clamp(s.x+a.rx*dt*105,25,W-25);s.y=clamp(s.y+a.ry*dt*105,25,H-25)}
+  axis(a);held('Space',0,7);opt(3,0)
+ }else{
+  axis(a)
+  switch(id){
+   case 'explorer':held('Space',0);held('KeyM',3);break
+   case 'mazeman':opt(3,0);break
+   case 'lost':held('Space',0,7);break
+   case 'platman':held('ArrowUp',0);held('KeyZ',2,7);held('ShiftLeft',6);opt(3,0);break
+   case 'galapagos':held('ArrowUp',0);held('KeyE',2);opt(3,0);break
+   case 'reverse':held('ArrowUp',0);held('Space',6,2);opt(3,3);break
+   case 'reverse-time':held('KeyR',0);held('Enter',2,6);opt(3,0);break
+   case 'tetris':held('ArrowUp',0,5);held('Space',2,7);opt(3,0);break
+   case 'pokemon':held('Space',0);opt(3,0);opt(2,1);break
+   case 'bulldozer':held('Space',1,2);opt(3,0);break
+   case 'wolfman':held('Space',0,7);opt(3,0);break
+  }
+ }
+}
+function attachPort(){
+ AP.attach(id,{canvas,manual:true,frame:psFrame,paused:()=>paused,pause:setPause,release:releasePad,restart:reset,
+  actions:()=>{
+   const opts=Array.from($('opts').querySelectorAll('button'))
+   const text=opts.map((b,i)=>[b.textContent,()=>b.click()])
+   if(canJoin)text[0]=[paired()?'One player':id==='unpong'?'Cycle difficulty':'Two players',()=>{if(paired()&&id==='unpong'){level=0;opts[0].textContent='CPU · Easy';reset()}else opts[0].click()}]
+   if(id==='unpong'&&!paired())text.unshift(['Two players',joinPads])
+   return [...text,[$('audio').textContent,()=>$('audio').click()]]
+  }
+ })
+ if(AP.duo&&canJoin)joinPads()
+ for(let type of ['pointermove','pointerdown'])canvas.addEventListener(type,e=>{if(e.isTrusted){psPointer=false;lastAim=null;AP.hideCursor()}})
+}
+
+
 
 
 let fullSet=false
@@ -276,6 +806,7 @@ focusPause=true
 fnPause=()=>{pointer.down=pointer.tap=false}
 reset()
 if(location.search.includes('qa'))window.lab={state:()=>s,cam:()=>cam,reset,draw:render,all,meta,rooms}
+attachPort()
 run(update,render,30,()=>({id,age,started,over,toast,cam}))
 
 

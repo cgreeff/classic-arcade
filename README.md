@@ -41,3 +41,14 @@ The 21 additional browser ports preserve artwork from the GameMaker saves. The a
 These ports reproduce the games in JavaScript. Some timing, collision handling, particles, fonts and unfinished features differ from the Windows builds. The originals use the browser's local storage for Runner settings and milestones. The remastered Runner has experimental peer-to-peer rooms.
 
 Free for personal play.
+
+
+## DualSense and local play
+
+[Controller check](https://cgreeff.github.io/classic-arcade/#controllers) · [Two players](https://cgreeff.github.io/classic-arcade/#two)
+
+The arcade polls the browser Gamepad API. Pair pads with the host device and press a button on each. The controller panel shows both inputs, player order and local button mapping. The left stick or D-pad browses the library. Cross plays, Triangle opens Two players, L1 and R1 switch tabs. In a game press Create or L1 and R1 together for its controls and settings. Options pauses during gameplay. Click R3 to fit the browser view. Runner Afterimage already fills the display. Use touch for browser permissions, typing and fullscreen if necessary.
+
+Runner and Afterimage use their native local multiplayer logic. Fight, unpong and Racing accept separate pads for two simultaneous players. The illustrated board game alternates turns and contains adult drinking-game prompts. Other games are single-player and use P1. An input layout can be stored locally per controller model. No controller data is sent to a server.
+
+A vehicle browser must expose the paired controllers to websites. Use the center display only while parked. The built-in vehicle arcade and the browser can have different controller support.

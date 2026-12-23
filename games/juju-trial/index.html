@@ -1,5 +1,410 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>RPG · The Juju Trial</title><style>
 *{box-sizing:border-box}body{margin:0;background:#101d25;color:#f4e9cc;font:15px system-ui,sans-serif;display:grid;place-content:center;min-height:100dvh}main{width:min(96vw,900px);max-height:100dvh}header{display:flex;justify-content:space-between;align-items:center;margin:8px 4px;gap:10px}header span{font-size:11px;letter-spacing:.17em;color:#9cb8a1}h1{font-size:22px;margin:0;line-height:1.1}#frame{position:relative;border:1px solid #6f8c75;border-radius:12px;overflow:hidden;background:#2e5547;box-shadow:0 18px 90px #0008}canvas{width:100%;display:block;aspect-ratio:4/3;touch-action:none}#hud{position:absolute;top:12px;left:12px;right:12px;display:flex;gap:8px;justify-content:space-between;pointer-events:none;font-size:11px;letter-spacing:.08em;text-shadow:0 2px #000}.status{padding:9px 12px;background:#14272ddd;border:1px solid #73936e;border-radius:8px}.bar{width:128px;height:8px;background:#293735;border-radius:5px;margin:5px 0;overflow:hidden}.bar b{display:block;height:100%;background:linear-gradient(90deg,#ab3b54,#f87d80)}#mana{color:#9edaff;font-size:18px;letter-spacing:.13em}.right{text-align:right}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#132b27dd,#0b1824f5);padding:24px}.overlay[hidden]{display:none}.overlay p{max-width:390px;line-height:1.5;color:#d4dfbc}.overlay h2{font:clamp(25px,5vw,48px) Georgia,serif;margin:0;color:#f1d699;text-shadow:0 3px #081d1b}button{background:#d9b76b;border:1px solid #eed7a1;color:#172922;font-weight:800;padding:11px 18px;border-radius:7px;cursor:pointer}button:focus-visible{outline:3px solid #84dffb}#tools{margin:8px 4px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b1c7b9;font-size:12px}#tools button{padding:5px 9px;background:#263e40;color:#e9e3ce;border-color:#667a6d}.touch{display:none;position:absolute;bottom:13px;left:13px;right:13px;justify-content:space-between;align-items:end;pointer-events:none}.touch button{pointer-events:auto;touch-action:none;opacity:.85;background:#192e34;color:#fff;border-color:#bdd2ba;font-size:19px;min-width:43px;padding:9px}.pad{display:grid;grid-template-columns:repeat(3,43px);gap:3px}.cast{height:62px;width:76px}@media(pointer:coarse){.touch{display:flex}}@media(max-width:560px){.bar{width:85px}#hud{left:6px;right:6px;top:6px}.status{padding:5px 7px}header h1{font-size:17px}header span{font-size:8px}#tools{font-size:10px}} </style></head><body><main><header><div><span>2015 ARCHIVE · RESTORED</span><h1>RPG / THE JUJU TRIAL</h1></div><span>THE FOREST TEST ROOM</span></header><div id="frame"><canvas width="640" height="480" aria-label="Forest adventure"></canvas><div id="hud"><div class="status">HEALTH <span id="hp">100</span><div class="bar"><b id="health"></b></div>MAGIC <span id="mana">◆◆◆◆◆◆</span></div><div class="status right">JUJU REMAINING <strong id="remaining">3</strong><br><span id="time">00:00</span></div></div><div class="touch"><div class="pad"><i></i><button data-key="w">↑</button><i></i><button data-key="a">←</button><button data-key="s">↓</button><button data-key="d">→</button></div><button class="cast" data-key="j">🔥<br>Cast</button></div><div id="overlay" class="overlay"><div><span>AN ARCHIVE ADVENTURE</span><h2 id="title">The Juju Trial</h2><p id="desc">Three Juju haunt the original forest clearing. Explore the 2015 map, outmaneuver the spirits, and harness the fireball spell. Your six mana crystals slowly replenish.</p><button id="start">Enter the forest</button><p style="font-size:12px">WASD / arrows to move · J or Space to cast · Esc to pause</p></div></div></div><div id="tools"><span>Original map and core combat · New artwork and completion challenge</span><div><button id="sound">Sound on</button> <button id="pause">Pause</button></div></div></main><script>
+/* Classic Arcade · browser gamepads. All reads stay on this device. */
+;(()=>{
+'use strict'
+if(window.ArcadePads)return
+// Each row documents a real control in the adapter. The menu reads the same profile.
+const guides={
+ library:['Stick or D-pad|Browse games','✕|Play selected game','L1 / R1|Change collection','△|Two-player games','○|Full library','Options|Controller check'],
+ 'runner-original':['Left stick / D-pad|Move or choose','✕ / ○|Jump or drop • Select or back','Right stick|Aim throwing stars','□ / R2|Throw a star','△ on title|Quick tag for two','P2 ✕|Join at multiplayer sign-in','Options|Start or pause','L2 / R2 in lobby|Shorter or longer round'],
+ runner:['Left stick / D-pad|Move or choose','Right stick|Look in 3D • Aim and throw in Classic','✕ / ○|Jump or drop • Select or back','□ / R2|Throw a star','△|Change camera • Local match on title','L1 / R1|Change arena in setup','Options|Start or pause'],
+ 'juju-trial-original':['Left stick / D-pad|Walk and face a direction','✕ / R2|Cast Fireball','△|Toggle tent rest','□|Switch HUD'],
+ trial:['Left stick / D-pad|Walk and face a direction','✕ / R2|Start or cast Fireball','△|Sound on or off'],
+ 'sarx-original':['Left stick / D-pad|Move • Down falls faster','✕|Jump • Hold for height','Right stick|Aim rifle or grenade','R2 / □|Fire bursts','L2 / ○|Throw a grenade','△|Toggle high jump'],
+ 'tower-original':['Left stick|Move cursor • L2 slows','D-pad|Step cursor','Right stick|Pan the map','✕|Buy or place gun','○|Cancel placement','L1 / R1|Select gun','△|Start or resume','□|Change speed','R2|Toggle full map'],
+ siege:['Left stick|Move cursor • L2 slows','D-pad|Step one cell','✕|Build or sell at cursor','○|Toggle sell mode','L1 / R1|Select tower','△|Start next wave','□|Change speed'],
+ tanks:['D-pad / left stick|Pick a part • Drive and steer','✕ / ○|Select or back • ✕ fires in combat','△|Start mission • Cycle hull in combat','□|Target range • Cycle turret in combat','Right stick|Aim turret','L1 / R1|Rotate turret','R2|Fire'],
+ sidelines:['Left stick / D-pad|Steer • Up or down to drive','R2 / L2|Accelerate or reverse','✕ / R1|Use pickup','□|Hold to drift','△|Toggle map','○|Return to track'],
+ racing:['Left stick / D-pad|Steer • Up or down to drive','R2 / L2|Accelerate or reverse','△|Toggle map','○|Back to track','P2 ✕|Start a two-player race'],
+ explorer:['Left stick / D-pad|Walk','✕|Open a door or chest','△|Dungeon map'],
+ mazeman:['Left stick / D-pad|Walk through the maze','△|Switch to the other layout'],
+ lost:['Left stick / D-pad|Walk','✕ / R2|Swing shovel or open a chest'],
+ adventure:['Left stick / D-pad|Walk','✕|Jump','□|Dig below','○|Place a block','Right stick|Move shovel','R2|Dig at the shovel','△|Full room or follow'],
+ battlefield:['Left stick / D-pad|Move cursor • L2 slows','Right stick|Fine control','✕ / R2|Select or order • Hold and drag a box','Double ✕|Select the squad','□|Select all','○|Hold position','△|Change view'],
+ id:['Left stick / D-pad|Move cursor • L2 slows','✕ / R2|Inspect, rally or place','□|Play or pause simulation','L1 / R1|Rewind or speed up','△|Change view','○|Cancel placement','Create menu|Recruit a unit or change armies'],
+ unpong:['Left stick / D-pad|Move paddle','✕|Serve','△|Cycle difficulty and local play','P2 ✕|Start two-player match'],
+ platman:['Left stick / D-pad|Move • Down ducks','✕|Jump','□ / R2|Shoot • Hold down for rocket jump','L2|Run','△|Show full map'],
+ fight:['Left stick / D-pad|Move','✕|Jump or double jump','○ / Down|Drop through a platform','□ / R2|Fire','P2 ✕|Start a two-player duel'],
+ galapagos:['Left stick / D-pad|Walk or swim','✕|Jump or swim up','□|Grab or release ladder','△|Full map or follow'],
+ tetris:['Left stick / D-pad|Move • Down soft drops','✕ / R1|Rotate','□ / R2|Hard drop','△|Switch piece sets'],
+ pokemon:['Left stick / D-pad|Walk or select a move','✕|Interact or confirm','△|Practice battle','□|Return to town'],
+ board:['✕|Roll for your trainer','△|Cycle view','L1 / R1|Move your token one space','□|Full board','○|Rules','Two controllers|Passes the turn automatically'],
+ vacuum:['Left stick / D-pad|Move','Right stick|Aim','R2|Fire at aim • Auto aim with stick centered','✕|Assisted fire','□ / R1|Next gun','○ / L2|Throw grenade','△|Change view'],
+ bulldozer:['Left stick / D-pad|Drive and push','○ / □|Undo last push','△|Switch layout'],
+ reverse:['Left stick / D-pad|Move','✕|Jump','L2 / □|Hold to rewind','Up / Down|Change rewind speed','△|Extra jump on or off'],
+ 'reverse-time':['Left stick / D-pad|Move','✕|Start or stop recording','□ / L2|Play backward','△|Challenge or free play'],
+ wolfman:['Left stick / D-pad|Move the bar','✕ / R2|Hold to shuffle • Release to drop','△|Challenge or free play'],
+ crosshair:['Left stick / D-pad|Move sight','Right stick|Fine aim','✕ / R2|Fire','△|Challenge or free play']
+}
+const shared=['runner-original','runner','racing','unpong','fight','board']
+const symbol=['✕','○','□','△','L1','R1','L2','R2','Create','Options','L3','R3','↑','↓','←','→','PS','Touch']
+const names=['Cross  ✕','Circle  ○','Square  □','Triangle  △','L1','R1','L2','R2','Create','Options','L3','R3','D-pad up','D-pad down','D-pad left','D-pad right']
+const gameTitle={
+ library:'Controller check',runner:'Runner · Afterimage',trial:'The Juju Trial',siege:'Tower · Decker’s Hill'
+}
+
+let id='',h={},live=[],devices=[],outputs=[],prev=[],count=0,loaded=false,ready=false,apiIssue='',lastIssues='',frozen=false
+let openNow=false,wasPaused=false,pointerEl,button,host,root,modal,navIndex=0,lastNav=0,dirHeld=0,wizard=null
+let actions=[],lastCard=-1,testing=false,showTimer=0
+const el=x=>document.getElementById(x),cs=x=>root.querySelector(x),all=x=>Array.from(root.querySelectorAll(x)),cap=(x,m,n)=>Math.min(Math.max(x,m),n)
+const ls=(k,def=null,which='localStorage')=>{try{return JSON.parse(window[which].getItem('arc.'+k))??def}catch{return def}}
+const save=(k,v,which='localStorage')=>{try{window[which].setItem('arc.'+k,JSON.stringify(v))}catch{}}
+const order=ls('padOrder',[],'sessionStorage')
+const memory=new Map(),blocked=new Set(),slots=[]
+let firstSample=true
+const press=b=>b===1||!!b?.pressed||(b?.value||0)>.35
+function sample(){
+ try{
+  if(typeof navigator.getGamepads!=='function'){apiIssue='This browser has no Gamepad API. Try touch controls.';return []}
+  const arr=Array.from(navigator.getGamepads()||[]).filter(p=>p&&p.connected!==false&&p.buttons&&p.axes)
+  apiIssue='';return arr.slice(0,4)
+ }catch(e){apiIssue='This browser blocked gamepad access. Open the arcade directly over HTTPS or play by touch.';return []}
+}
+function signature(p){return [p.id||'controller',p.buttons.length,p.axes.length,p.mapping||'raw'].join('/')}
+function binding(p){
+ const sig=signature(p)
+ if(!memory.has(sig)){const v=ls('layout3.'+sig);memory.set(sig,v&&Array.isArray(v.stick)&&Array.isArray(v.btn)?v:null)}
+ return memory.get(sig)
+}
+const value=(p,v)=>v==null?0:typeof v==='number'?+press(p.buttons[v]):v.hat!=null?+(Math.abs((p.axes[v.a]??v.base)-v.hat)<.08):((p.axes[v.a]??v.base)-v.base)*v.sign
+function readPad(p,i){
+ const layout=binding(p),axes=[0,1,2,3].map((j)=>{
+  let a=layout?.stick[j],v=a?value(p,a):(p.axes[j]||0)
+  return !Number.isFinite(v)||Math.abs(v)<.19?0:cap(v,-1,1)
+ })
+ const buttons=Array.from({length:18},(_,j)=>{
+  let n=layout?.btn[j]??j,pressed=value(p,n)>.45
+  const depth=typeof n==='number'?p.buttons[n]?.value:(n&&value(p,n)/(n.base<-.7?2:1))
+  return {pressed,value:cap(depth||+pressed,0,1)}
+ })
+ const b=buttons.map(v=>v.pressed),last=prev[i]?.index===p.index?prev[i]:null
+ const x=b[14]?-1:b[15]?1:Math.abs(axes[0])>.38?Math.sign(axes[0]):0,y=b[12]?-1:b[13]?1:Math.abs(axes[1])>.38?Math.sign(axes[1]):0
+ const active=b.some(Boolean)||!!(x||y||axes[2]||axes[3])
+ const q={index:p.index,axes,buttons,b,x,y,lx:axes[0],ly:axes[1],rx:axes[2],ry:axes[3],active,
+  moved:!!(x!==last?.x||y!==last?.y),hit:(...indices)=>indices.some(n=>b[n]&&!last?.b[n]),btn:(...indices)=>indices.some(n=>b[n])}
+ return q
+}
+function seat(raw){
+ const now=new Set(raw.map(p=>p.index))
+ let missing=false
+ for(let i=0;i<slots.length;i++){
+  if(slots[i]!=null&&!now.has(slots[i])){missing=true;blocked.delete(slots[i]);slots[i]=null;prev[i]=null}
+ }
+ // Keep a second player's identity when the first pad drops or the browser leaves holes.
+ for(let p of raw){
+  if(slots.includes(p.index))continue
+  let index=order.indexOf(p.index)
+  if(index<0||slots[index]!=null||index>=4){index=0;while(slots[index]!=null)index++}
+  slots[index]=p.index
+ }
+ if((firstSample||!prev.some(Boolean))&&raw.length===1&&slots[0]==null&&(id==='library'||!shared.includes(id))){
+  slots.length=0;slots.push(raw[0].index)
+ }
+ if(raw.length&&order.join(',')!==slots.join(',')&&raw.length===slots.length&&slots.every(x=>x!=null)){
+  order.splice(0,order.length,...slots);save('padOrder',order,'sessionStorage')
+ }
+ if(missing&&!openNow&&id!=='library'){
+  h.pause?.(true);h.release?.();hideCursor()
+  flash('Controller disconnected · Press Create for players')
+ }
+ return Array.from({length:slots.length},(_,i)=>raw.find(p=>p.index===slots[i])||null)
+}
+function swap(){
+ if(!devices.length)return
+ const n=slots.findIndex((v,i)=>i>0&&v!=null)
+ if(n<0)return
+ ;[slots[0],slots[n]]=[slots[n],slots[0]]
+ while(slots.length&&slots.at(-1)==null)slots.pop()
+ order.splice(0,order.length,...slots);save('padOrder',order,'sessionStorage')
+ prev=[];lock();flash('Player order changed');lastIssues=''
+}
+function lock(){for(const p of devices)if(p)blocked.add(p.index);outputs=[];h.release?.();hideCursor()}
+function hideCursor(){if(pointerEl)pointerEl.hidden=true}
+function cursor(x,y){
+ if(!pointerEl||openNow||!h.canvas)return
+ const r=h.canvas.getBoundingClientRect()
+ if(!r.width||!r.height)return
+ pointerEl.hidden=false;pointerEl.style.transform='translate3d('+Math.round(r.left+x*r.width/h.canvas.width-10)+'px,'+Math.round(r.top+y*r.height/h.canvas.height-10)+'px,0)'
+}
+function flash(t){
+ let f=cs('#flash');f.textContent=t;f.hidden=false;clearTimeout(showTimer);showTimer=setTimeout(()=>{f.hidden=true},3000)
+}
+function fitDisplay(){
+ if(!h.canvas||id==='runner')return
+ const cab=el('cab'),node=cab||h.canvas.parentElement
+ if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});return}
+ if(cab)cab.classList.toggle('full')
+ else{
+  node.style.setProperty('--game-ratio',String(h.canvas.width/h.canvas.height))
+  node.classList.toggle('arc-fit')
+ }
+ const on=node.classList.contains(cab?'full':'arc-fit')
+ document.body.classList.toggle('arc-focus',on)
+ if(on)flash('Click R3 again to restore the page')
+}
+function buttonsUI(){
+ lastIssues=''
+ const a=[]
+ const option=(label,fn,stay=false)=>a.push({label,fn,stay})
+ option(id==='library'?'Back to games':'Close controls',()=>{})
+ if(testing)option('Use menus',()=>{testing=false;lock()},true)
+ if(id!=='library'){
+  option('Arcade',()=>{location.href=(location.protocol==='file:'?'https://cgreeff.github.io/classic-arcade/':(h.home||'./'))+(window.ArcadePads.duo?'#two':'')})
+  if(h.restart)option('Restart',()=>h.restart())
+  if(id!=='runner')option('Fit screen',fitDisplay)
+  for(let [name,f]of h.actions?.()||[])option(name,f)
+ }
+ if(!testing)option('Test inputs',()=>{testing=true;lock()},true)
+ if(devices.some((p,i)=>i>0&&p))option(devices[0]?'Swap P1 and P2':'Use as P1',swap,true)
+ if(devices.some(Boolean))option('Map buttons',()=>startWizard(),true)
+ if(devices.some(p=>p&&binding(p)))option('Default mapping',()=>{
+  for(const p of devices)if(p){let s=signature(p);memory.set(s,null);save('layout3.'+s,null)}
+  lock();flash('Browser mapping restored')
+ },true)
+ actions=a;const box=cs('#actions');box.replaceChildren()
+ a.forEach(({label},j)=>{let b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>action(j);box.append(b)})
+ focusAction(0)
+}
+function focusAction(j){
+ navIndex=(j+actions.length)%actions.length
+ all('#actions button').forEach((b,i)=>b.classList.toggle('selected',i===navIndex))
+ const b=all('#actions button')[navIndex]
+ if(b&&openNow&&modal.open)b.scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function action(i){
+ const a=actions[i];if(!a)return
+ if(!a.stay)closeMenu()
+ a.fn()
+ if(a.stay&&!wizard)buttonsUI()
+}
+function setPanel(force){
+ if(openNow)return
+ testing=force===true
+ wasPaused=!!h.paused?.()
+ if(!wasPaused)h.pause?.(true)
+ openNow=true;lock();buttonsUI();modal.showModal()
+ cs('#sheet').scrollTop=0;updatePanel(true)
+}
+function closeMenu(){
+ if(!openNow)return
+ if(wizard){wizard=null;cs('#calibrate').hidden=true;cs('#normal').hidden=false}
+ openNow=false;testing=false;modal.close();lock();if(!wasPaused)h.pause?.(false)
+ if(id!=='library'&&h.canvas)h.canvas.focus({preventScroll:true})
+}
+function startWizard(){
+ wizard={phase:'select',index:null,button:0,neutral:0}
+ cs('#calibrate').hidden=false;cs('#normal').hidden=true;cs('#skip').hidden=true
+ cs('#prompt').textContent='Press ✕ on the controller to set up.'
+ cs('#hint').textContent='This layout is saved here for controllers of the same model.'
+ lock()
+}
+const sequence=[0,1,2,3,4,5,6,7,8,9,12,13,14,15,'Left stick right','Left stick down','Right stick right','Right stick down']
+function resetWizard(){wizard=null;cs('#calibrate').hidden=true;cs('#normal').hidden=false;buttonsUI();lock()}
+function calibrate(){
+ const w=wizard
+ if(!w)return
+ if(w.phase==='select'){
+  const p=devices.find(v=>v&&!blocked.has(v.index)&&Array.from(v.buttons).some(press))
+  if(!p)return
+  w.index=p.index;w.phase='center';w.map={btn:[],stick:[]};cs('#prompt').textContent='Release every button and center the sticks.'
+  return
+ }
+ const p=devices.find(v=>v?.index===w.index)
+ if(!p){resetWizard();return}
+ if(w.button>=sequence.length){
+  let sig=signature(p);memory.set(sig,w.map);save('layout3.'+sig,w.map);resetWizard();flash('Button layout applied');return
+ }
+ const a=Array.from(p.axes),j=Array.from(p.buttons).findIndex(press)
+ if(w.phase==='center'){
+  if(j>=0){w.neutral=0;return}
+  if(++w.neutral<12)return
+  w.base=a;w.phase='ready';cs('#skip').hidden=false
+ }
+ let axis=a.map((v,i)=>v-w.base[i]).findIndex(v=>Math.abs(v)>.62)
+ if(w.phase==='release'){
+  if(j<0&&axis<0&&++w.neutral>=3){w.phase='ready';w.neutral=0}
+  return
+ }
+ const n=sequence[w.button]
+ cs('#prompt').textContent=typeof n==='number'?'Press '+names[n]:n
+ cs('#hint').textContent='Step '+(w.button+1)+' of '+sequence.length+' · Release after each step. Skip keeps the browser default.'
+ const v=axis<0?null:{a:axis,base:w.base[axis],sign:Math.sign(a[axis]-w.base[axis])}
+ if(typeof n==='string'){if(!v)return;w.map.stick[w.button-14]=v}
+ else if(j>=0)w.map.btn[n]=j
+ else if(v&&(n===6||n===7||n>=12))w.map.btn[n]=n>=12&&Math.abs(v.base)>1?{...v,hat:a[axis]}:v
+ else return
+ w.button++;w.phase='release';w.neutral=0
+}
+function updatePanel(force){
+ const key=slots.join(',')+'|'+apiIssue
+ if(force||key!==lastIssues){
+  if(!force&&!wizard)buttonsUI()
+  lastIssues=key
+  cs('#testing').hidden=!testing
+  cs('#footer').hidden=testing
+  cs('#advice').textContent=apiIssue||(count===0?'No controller input yet. While parked, tap this page and press ✕ on each paired controller. If both work in Tesla Arcade but neither appears here, the vehicle browser may not share them with websites. Touch controls still work.':count===1?'Only one pad? In the truck’s Bluetooth menu, check whether a phone is using the second connection. Press ✕ on the other controller.':'Press a button on each controller to check its player number. Use Swap P1 and P2 to switch places.')
+ }
+ for(let i=0;i<2;i++){
+  const q=live[i],p=devices[i],card=cs('#p'+i)
+  card.classList.toggle('online',!!p)
+  const title=p?(binding(p)?'Custom':p.mapping==='standard'?'Standard':'Browser layout'):'Waiting'
+  card.querySelector('small').textContent=title
+  const label=q?symbol.filter((_,j)=>q.b[j]).join(' + ')||((q.lx||q.ly||q.rx||q.ry)?'Stick movement':'Ready'):'Press ✕'
+  const out=card.querySelector('output')
+  if(out.textContent!==label)out.textContent=label
+  card.querySelectorAll('i').forEach((n,j)=>{n.classList.toggle('on',!!q?.b[j])})
+  card.querySelectorAll('b').forEach((n,j)=>{n.style.transform='translate('+((q?.axes[j*2]||0)*10)+'px,'+((q?.axes[j*2+1]||0)*10)+'px)'})
+ }
+}
+function navigate(q,now){
+ const d=q.x||q.y
+ if(!d){dirHeld=0;return false}
+ if(d!==dirHeld||q.moved){dirHeld=d;lastNav=now+340;return true}
+ if(now>=lastNav){lastNav=now+145;return true}
+ return false
+}
+function setCard(n,scroll=true){
+ const cards=[...document.querySelectorAll('#games article')]
+ if(!cards.length)return
+ const k=cap(n,0,cards.length-1)
+ cards.forEach((c,i)=>c.classList.toggle('controller-pick',i===k))
+ lastCard=k
+ if(scroll){
+  const rect=cards[k].getBoundingClientRect()
+  if(rect.bottom>innerHeight-20||rect.top<26)cards[k].scrollIntoView({block:'center',behavior:'instant'})
+ }
+}
+function homePad(q,now){
+ const cards=[...document.querySelectorAll('#games article')]
+ if(!cards.length){if(q.hit(1,3,4,5))h.tab?.(0);return}
+ if(q.hit(1,3,4,5)){
+  h.tab?.(q.hit(3)?2:q.hit(1)?0:q.hit(4)?-1:1);setCard(0);return
+ }
+ const k=cards.findIndex(c=>c.classList.contains('controller-pick'))
+ if(k<0){
+  const chosen=cards.findIndex(c=>c.id===ls('lastGame','','sessionStorage'))
+  setCard(Math.max(0,chosen),q.active)
+  if(!q.active||q.hit(0))return
+ }
+ if(navigate(q,now)){
+  const cols=cards.filter(c=>c.offsetTop===cards[0].offsetTop).length||1
+  setCard(lastCard+(q.y?cols*q.y:q.x))
+ }else if(q.hit(0)){
+  const c=cards[lastCard];if(c){save('lastGame',c.id,'sessionStorage');c.querySelector('.play').click()}
+ }
+}
+function candidates(signal){return signal.find(x=>x?.active)||signal.find(Boolean)}
+function tick(dt){
+ if(!ready)return
+ const raw=sample(),now=performance.now()
+ devices=seat(raw);live=devices.map((p,i)=>p?readPad(p,i):null)
+ const n=raw.length
+ if(n!==count||!loaded){
+  count=n;loaded=true;button.querySelector('span').textContent=(id==='library'?'Controllers':'Pads')+(n?' · '+n:'')
+  button.classList.toggle('paired',!!n)
+  if(id==='library'){
+   document.body.classList.toggle('pad-online',!!n)
+   if(!n)document.querySelectorAll('.controller-pick').forEach(c=>c.classList.remove('controller-pick'))
+  }
+ }
+ if(firstSample)for(let q of live)if(q?.active)blocked.add(q.index)
+ firstSample=false
+ for(let p of live)if(p&&!p.b.some(Boolean))blocked.delete(p.index)
+ const disabled=frozen||document.hidden
+ const unblocked=live.map(q=>!q||blocked.has(q.index)||disabled?null:q)
+ const pad=candidates(unblocked),beforeOpen=openNow
+ if(pad?.active&&!openNow&&h.canvas&&!document.body.classList.contains('using-pad'))document.body.classList.add('using-pad')
+ outputs=unblocked.map((q,i)=>q||empty(i))
+ if(disabled){outputs=[];prev=live;return}
+ if(wizard)calibrate()
+ else if(openNow&&testing){
+  if(unblocked.some(q=>q?.hit(9)))closeMenu()
+ }
+ else if(pad){
+  const access=unblocked.find(q=>q&&(q.hit(8)||q.btn(4)&&q.btn(5)&&q.hit(4,5)))
+  if(access){if(openNow)closeMenu();else setPanel()}
+  else if(openNow){
+   if(pad.hit(1,9))closeMenu()
+   else if(pad.hit(0))action(navIndex)
+   else if(navigate(pad,now))focusAction(navIndex+(pad.x||pad.y))
+   else if(pad.ry)cs('#sheet').scrollTop+=pad.ry*dt*480
+  }else if(id==='library'){
+   if(pad.hit(9))setPanel(true)
+   else homePad(pad,now)
+  }
+ }
+ if(openNow){outputs=[];updatePanel(false)}
+ else if(!beforeOpen&&id!=='library'){
+  const a=unblocked[0]||empty(0),b=unblocked[1]||empty(1)
+  if(a.hit(11)&&id!=='runner'){fitDisplay();lock()}
+  else if(h.options!==false&&unblocked.some(q=>q?.hit(9))){h.pause?.(!h.paused?.());lock()}
+  else if(h.paused?.()&&h.options!==false){if(pad?.hit(0,1)){h.pause(false);lock()}}
+  else h.frame?.(a,b,dt)
+ }
+ prev=live
+}
+function empty(i){return {index:-10-i,b:[],x:0,y:0,lx:0,ly:0,rx:0,ry:0,buttons:[],axes:[0,0,0,0],btn:()=>false,hit:()=>false,active:false,moved:false}}
+
+function attach(key,hooks={}){
+ id=key;h=hooks
+ const library=id==='library'
+ const style=document.createElement('style')
+ style.textContent=outerStyle
+ document.head.append(style)
+ button=document.createElement('button');button.id='arc-pads';button.type='button';button.title='Controller check and game controls'
+ button.innerHTML='<svg width="25" height="19" viewBox="0 0 28 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3Q3 3 2 10L1.5 15Q2 20 6 17L10 13H18L22 17Q26 20 26.5 15L26 10Q25 3 22 3Z"/><path d="M5 8H11M8 5V11M18 9H20M21 6H23"/></svg><span>Controllers</span>'
+ let slot=el('padslot')||el('tools')||document.querySelector('#cab + nav')||document.querySelector('aside')
+ if(!slot){slot=document.body;button.classList.add('pad-float')}
+ if(slot.tagName==='ASIDE')slot.append(button)
+ else slot.prepend(button)
+ button.onclick=()=>{button.blur();setPanel(library)}
+ host=document.createElement('div')
+ host.id='arc-padbox'
+ ;(el('cab')||document.body).append(host)
+ root=host.attachShadow({mode:'open'})
+ root.innerHTML='<style>'+innerStyle+'</style><div id="pointer" hidden></div><div id="flash" hidden role="status"></div><dialog aria-label="Controllers"><header><div><small>CLASSIC ARCADE &nbsp; / &nbsp; DUALSENSE</small><h2></h2></div><button id="close" aria-label="Close controls">×</button></header><div id="sheet"><div id="normal"><div id="testing" hidden>Test mode · Move both sticks and press buttons. Options returns to the games.</div><div id="actions"></div><div id="players"></div><p id="advice"></p><div id="guide"></div><p id="footer"></p></div><div id="calibrate" hidden><h3 id="prompt"></h3><p id="hint"></p><button id="cancel">Cancel</button> <button id="skip">Skip step</button></div></div></dialog>'
+ pointerEl=cs('#pointer');modal=cs('dialog')
+ cs('h2').textContent=gameTitle[id]||document.title.split(' · Classic')[0]
+ cs('#footer').textContent=library?'Both players can test buttons here. Close with ○, then use ✕ to play.':'Create or L1 + R1 opens this guide. Use the D-pad to choose an action, ✕ to confirm, ○ to close and the right stick to scroll.'
+ let info=[...(guides[id]||[])]
+ if(!library){info.push('Options|Pause or resume','Create|Controls, settings and Arcade');if(id!=='runner')info.push('R3|Click right stick to fit the display')}
+ cs('#guide').innerHTML=info.map(t=>'<div><strong>'+t.split('|')[0]+'</strong><span>'+t.split('|')[1]+'</span></div>').join('')
+ cs('#players').innerHTML=[0,1].map(i=>'<section id="p'+i+'"><div class="player"><em>P'+(i+1)+'</em><output></output><small></small></div><div class="live"><div class="sticks"><span><b>L</b></span><span><b>R</b></span></div><div class="keys">'+symbol.slice(0,16).map(s=>'<i>'+s+'</i>').join('')+'</div></div></section>').join('')
+ cs('#close').onclick=closeMenu;cs('#cancel').onclick=resetWizard
+ cs('#skip').onclick=()=>{if(wizard)wizard.button++}
+ modal.addEventListener('cancel',e=>{e.preventDefault();closeMenu()})
+ modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu()}})
+ addEventListener('keydown',e=>{if(!openNow)return;e.stopImmediatePropagation();if(e.code==='Escape'){e.preventDefault();closeMenu()}},true)
+ addEventListener('pointerdown',()=>{hideCursor();document.body.classList.remove('using-pad')},true)
+ if(id==='siege'||id==='trial'){
+  let back=document.createElement('button');back.id='arc-restore';back.textContent='Restore view';back.onclick=fitDisplay;document.body.append(back)
+ }
+ el('exit')?.addEventListener('click',()=>{document.body.classList.remove('arc-focus')})
+ el('full')?.addEventListener('click',()=>{document.body.classList.remove('arc-focus')})
+ const lose=()=>{frozen=true;lock();if(!openNow&&count)h.pause?.(true)}
+ const gain=()=>{frozen=false;firstSample=true}
+ addEventListener('blur',lose);addEventListener('focus',gain);addEventListener('pageshow',gain)
+ document.addEventListener('visibilitychange',()=>document.hidden?lose():gain())
+ if(library){
+  document.addEventListener('click',e=>{const c=e.target.closest?.('#games article');if(c)save('lastGame',c.id,'sessionStorage')},true)
+  if(location.hash==='#controllers')setPanel(true)
+  addEventListener('hashchange',()=>{if(location.hash==='#controllers')setPanel(true)})
+ }
+ ready=true
+ if(!h.manual){
+  let stamp=0
+  function poll(t){tick(cap((t-stamp)/1000,0,.05));stamp=t;requestAnimationFrame(poll)}
+  requestAnimationFrame(poll)
+ }
+}
+const outerStyle="#arc-pads{appearance:none;display:inline-flex;gap:8px;align-items:center;justify-content:center;align-self:center;position:relative;border:1px solid #555667;background:#202332;color:#f6f2e7;box-shadow:none;font:650 14px/1.25 system-ui,sans-serif;letter-spacing:0;text-transform:none;min-height:38px;border-radius:8px;cursor:pointer;padding:8px 12px;white-space:nowrap;max-width:185px;margin:0;touch-action:manipulation}\n#arc-pads.paired svg{color:#75e3ac}#arc-pads:hover,#arc-pads:focus-visible{outline:2px solid #ffc759;outline-offset:2px}\n#arc-pads.pad-float{position:fixed;z-index:70;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));opacity:.85;min-height:32px;padding:5px 8px}\n#arc-padbox{position:absolute;width:0;height:0;z-index:2147483600;inset:0 auto auto 0}\n#padslot{display:flex;align-items:center;gap:15px}#padslot #arc-pads{min-height:42px;background:#191a26}\n#games article.controller-pick{outline:3px solid var(--gold,#ffc156);outline-offset:4px;box-shadow:0 6px 26px #050615}\n#games article.controller-pick .play{background:#ffe2a5}\n.pad-hints{display:none;gap:18px;flex-wrap:wrap;color:#d1d1de;font-size:14px;margin-bottom:20px}\n.pad-hints b{color:#ffce74}.pad-online .pad-hints{display:flex}\n#two{white-space:nowrap}\n@media(max-width:790px){#padslot .side{display:none}#padslot #arc-pads{padding:5px 9px;font-size:13px}#arc-pads.pad-float span{display:none}.tabs #two{white-space:normal}.pad-hints{gap:6px 14px;font-size:13px}}\n@media(max-width:540px){#arc-pads{font-size:12px;padding:6px 9px}#padslot #arc-pads{min-height:35px}#padslot{gap:0}.tabs button{padding-inline:4px!important;font-size:12px!important}#padslot #arc-pads span{font-size:12px}.tabs#x{width:100%}}\n@media(max-width:359px){#padslot #arc-pads span{display:none}.tabs{flex-wrap:wrap}}\n\nbody.using-pad #cab.full #pad,body.using-pad #cab:fullscreen #pad,body.using-pad .arc-fit .touch{display:none!important}\nbody .arc-fit{position:fixed!important;inset:0!important;z-index:200!important;margin:auto!important;width:min(100vw,calc(100dvh * var(--game-ratio)))!important;height:fit-content!important;max-height:100dvh;max-width:none!important;border:0!important;border-radius:0!important;box-shadow:0 0 0 200vmax #08090f!important}\nbody .arc-fit canvas{width:100%!important;height:auto!important}\n#arc-restore{display:none;position:fixed;top:8px;right:8px;z-index:201;padding:7px 11px;border:1px solid #fff3;border-radius:6px;color:#fff;background:#121629b8;font:600 13px/1.3 system-ui;cursor:pointer}\nbody.arc-focus #arc-restore{display:block}\nbody.arc-focus #arc-padbox{z-index:2147483599}\n"
+const innerStyle=":host{color-scheme:dark;font:15px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:0;text-transform:none;text-align:left;color:#f7f3e9}\n*,*::before,*::after{box-sizing:border-box} [hidden]{display:none!important}\ndialog{color:inherit;font:inherit;margin:auto;width:min(850px,95vw);max-width:96vw;max-height:93vh;max-height:93dvh;padding:0;border:1px solid #535568;border-radius:17px;background:#151620;box-shadow:0 30px 100px #060810bf;overflow:hidden}\ndialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#03040ce6}\nheader,.player,.live,.sticks,#actions{display:flex;align-items:center}header{justify-content:space-between;gap:16px;border-bottom:1px solid #35374a;padding:17px 24px}\nheader small{color:#ffcb6b;font:700 12px/1.1 Consolas,monospace;letter-spacing:.14em}\nh2,h3{margin:3px 0 0;color:#fff7e6;font-size:clamp(20px,3vw,27px);line-height:1.16}\n#sheet{overflow:auto;overscroll-behavior:contain;padding:18px 24px 22px;min-height:0}\nbutton{color:#eeeef5;background:#222433;border:1px solid #484b5f;cursor:pointer;padding:10px 14px;border-radius:8px;font:650 14px/1.32 system-ui,sans-serif;min-height:41px;touch-action:manipulation}\nbutton:focus-visible{outline:2px solid #ffe6a6;outline-offset:2px}button:hover{background:#32344a}\n#close{font-size:24px;padding:2px 12px}button.selected{background:#ffc45a;color:#201607;border-color:#ffc45a}\n#actions{gap:7px;flex-wrap:wrap;margin-bottom:18px}\n#players,#guide{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}\nsection{padding:13px 14px 15px;background:#1e202d;border:1px solid #3a3c50;border-radius:12px;--accent:#71d6ff}\nsection+p,section+section{--accent:#ff9e86}\n.player{gap:10px;min-height:26px}em{background:#363949;color:#b6b8c8;border-radius:5px;padding:4px 8px;font:bold 15px/1.2 monospace}.online em{background:var(--accent);color:#141524}\noutput{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}.player small{color:#b8b9c7;margin-left:auto;font-size:12px;white-space:nowrap}\n.live{gap:12px;margin-top:12px}.sticks{gap:6px}.sticks span{display:grid;place-items:center;width:45px;height:45px;background:#0f111b;border-radius:50%;box-shadow:inset 0 0 0 1px #45475a}\n.sticks b{font:600 12px/24px system-ui;border-radius:50%;width:24px;text-align:center;background:#494d62;color:#ebeafe}.online b{background:var(--accent);color:#111722}\n.keys{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}\ni{font:600 12px/23px system-ui;color:#c9cbd7;background:#313448;border-radius:5px;white-space:nowrap;text-align:center}\ni:nth-child(9),i:nth-child(10){grid-column:span 2}i:nth-child(-n+4),i:nth-child(n+13){font-size:16px}i.on{background:var(--accent);color:#101420}\np{color:#cacbda;margin:13px 0 16px}#guide{column-gap:22px;row-gap:0}\n#guide>div{border-top:1px solid #393b4b;display:grid;grid-template-columns:minmax(80px,37%) 1fr;gap:10px;padding:10px 0;align-items:center;font-size:14px}\nstrong{color:#ffd281}#footer{color:#abadc0;font-size:13px;margin-bottom:0}\n#pointer{position:fixed;top:0;left:0;pointer-events:none;width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #111,0 1px 7px #0007;z-index:100}\n#pointer::after{content:\"\";position:absolute;background:#ffca53;inset:5px;box-shadow:0 0 0 1px #111;border-radius:50%}\n#flash{position:fixed;pointer-events:none;background:#171a27;color:#fff3d6;border:1px solid #5f6276;top:12px;max-width:90vw;left:50%;transform:translateX(-50%);border-radius:10px;padding:10px 14px;z-index:200;font-size:14px;width:max-content}\n@media(max-width:780px){#players,#guide{grid-template-columns:1fr}.live{gap:10px}header,#sheet{padding:12px 15px}.sticks span{width:39px;height:39px}section{padding:10px}#guide>div{padding:8px 0}i{font-size:11px}.keys{gap:3px}}\n@media(max-width:420px){.sticks{gap:3px;flex-direction:column}.player small{font-size:11px}button{font-size:13px;padding:8px 10px}}\n@media(max-height:550px){header{padding:9px 14px}header small{display:none}#sheet{padding:12px 14px}#actions{margin-bottom:10px}button{min-height:33px;padding:7px 10px}}\n#testing{background:#1c3640;color:#9cecd5;padding:10px 12px;font-weight:650;border-radius:8px;margin-bottom:13px}#testing[hidden]{display:none}\n"
+window.ArcadePads={attach,tick,players:()=>outputs,device:i=>!!devices[i],cursor,hideCursor,flash,lock,menu:setPanel,inMenu:()=>openNow,duo:new URLSearchParams(location.search).get('players')==='2'}
+})()
+
+</script>
+<script>
 'use strict';
 const C=document.querySelector('canvas'),g=C.getContext('2d'), map=[["grass_path",576,176],["grass_path",544,176],["grass_path",512,176],["grass_path",480,176],["grass_path",448,176],["grass_path",416,176],["grass_path",320,336],["grass_path",352,336],["grass_path",288,336],["grass_path",256,336],["grass_path",256,304],["grass_path",256,272],["grass_path",256,240],["grass_path",256,208],["grass_path",256,176],["grass_path",256,144],["grass_path",656,224],["grass_path",656,256],["grass_path",656,288],["grass_path",656,320],["grass_path",688,320],["grass_path",720,320],["grass_path",752,320],["grass_path",752,352],["grass_path",752,384],["grass_path",752,416],["grass_path",752,448],["grass_path",752,480],["grass_path",656,160],["grass_path",256,112],["grass_path",256,80],["grass_path",224,80],["grass_path",224,48],["grass_path",400,560],["grass_path",432,560],["grass_path",464,592],["grass_path",464,560],["grass_path",368,592],["grass_path",368,560],["grass_path",368,624],["grass_path",336,624],["grass_path",304,624],["grass_path",272,624],["grass_path",240,624],["grass_path",208,624],["grass_path",176,624],["grass_path",144,624],["grass_path",112,624],["grass_path",80,624],["grass_path",464,624],["grass_path",496,624],["grass_path",528,624],["grass_path",528,656],["grass_path",528,688],["grass_path",528,720],["grass_path",528,752],["grass_path",528,784],["grass_path",528,816],["grass_path",528,848],["grass_path",384,336],["grass_path",384,368],["grass_path",384,400],["grass_path",416,400],["grass_path",416,432],["grass_path",416,464],["grass_path",416,496],["grass_path",416,528],["grass_path",288,176],["grass_path",320,176],["grass_path",352,176],["grass_path",384,176],["grass_path",608,176],["grass_path",656,192],["grass_path",624,176],["grass_path",656,128],["grass_path",656,96],["grass_path",656,64],["grass_path",656,32],["grass_path",656,0],["grass_path",624,0],["grass_path",688,288],["grass_path",720,288],["grass_path",752,288],["grass_path",784,288],["grass_path",784,480],["grass_path",784,448],["grass_path",784,416],["grass_path",784,384],["grass_path",784,352],["grass_path",784,320],["grass_path",816,480],["grass_path",816,448],["grass_path",816,416],["grass_path",816,384],["grass_path",816,352],["grass_path",816,320],["grass_path",816,288],["grass_path",816,576],["grass_path",816,544],["grass_path",816,512],["grass_path",784,576],["grass_path",784,544],["grass_path",784,512],["grass_path",752,576],["grass_path",752,544],["grass_path",752,512],["grass_path",848,576],["grass_path",848,544],["grass_path",848,512],["grass_path",880,512],["grass_path",880,544],["grass_path",880,576],["grass_path",912,576],["grass_path",944,576],["grass_path",976,576],["grass_path",976,544],["grass_path",976,512],["grass_path",944,512],["grass_path",912,512],["grass_path",912,544],["grass_path",944,544],["grass_path",992,512],["grass_path",992,544],["grass_path",992,576],["tree_med",128,384],["tree_sma",160,400],["tent_red",144,480],["tree_big",832,176],["tree_sma",560,544],["rock_round",576,560],["tree_med",80,112],["tree_sma",64,144],["tree_med",688,592],["tree_big",128,176],["tree_big",528,288],["tree_big",448,256],["tree_big",480,320],["tree_big",16,480],["tree_big",64,528],["tree_med",96,208],["tree_med",112,256],["tree_med",496,384],["tree_med",272,480],["tree_med",304,512],["tree_sma",336,112],["rock_sharp",192,320],["rock_sharp",192,544],["rock_sharp",208,560],["rock_round",384,288],["rock_round",480,400],["rock_round",480,400],["rock_round",176,560],["rock_round",203,331],["tree_big",656,432],["tree_big",592,464],["tree_big",944,336],["tree_big",736,656],["tree_big",736,144],["tree_big",976,64],["tree_med",960,368],["tree_med",992,416],["tree_med",912,384],["tree_med",944,656],["tree_med",544,32],["tree_med",496,48],["tree_med",416,48],["tree_med",464,96],["tree_sma",880,448],["tree_sma",912,480],["tree_sma",960,160],["tree_sma",992,208],["tree_sma",512,112],["tree_sma",576,80],["tree_sma",16,288],["tree_sma",48,608],["rock_sharp",706,256],["rock_sharp",848,496],["rock_sharp",688,16],["rock_round",608,128],["rock_round",720,352],["tree_sma",544,576],["tree_med",288,32],["tree_med",208,32],["rock_sharp",288,64],["tree_med",160,64],["rock_sma",368,288],["rock_sma",464,528],["rock_sma",672,608],["rock_sma",736,224],["rock_sma",832,592],["rock_sma",48,272],["tent_red",848,720],["tree_big",928,832],["tree_big",768,720],["tree_med",736,848],["tent_red",848,240],["tree_big",768,208],["Juju",496,464],["Juju",864,304],["Juju",656,752],["char",256,224],["controller",0,0]], keys=new Set(), $=id=>document.getElementById(id);
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -20,7 +425,7 @@ function move(o,dx,dy){if(!blocked(o,o.x+dx,o.y))o.x+=dx;if(!blocked(o,o.x,o.y+d
 function spark(x,y,c,n=15){for(let i=0;i<n;i++){let a=Math.random()*Math.PI*2,s=25+Math.random()*150;particles.push({x,y,dx:Math.cos(a)*s,dy:Math.sin(a)*s,c,life:.3+Math.random()*.6})}}
 function cast(){if(state!=='play'||player.mp<1)return;player.mp--;manaClock=0;shots.push({x:player.x+player.dx*15,y:player.y+player.dy*15,dx:player.dx*300,dy:player.dy*300,r:4,life:1.7});spark(player.x,player.y,'#ffcf77',5);beep(630,.12,'triangle')}
 function blast(s,target){spark(s.x,s.y,'#ffca71',28);spark(s.x,s.y,'#ee6b45',12);shake=3;beep(115,.2,'triangle');for(const e of enemies){if(e===target||dist(s,e)<36){e.hp-=e===target?5:2;e.hurt=.15;}}}
-function tick(dt){if(state!=='play')return;elapsed+=dt;manaClock+=dt;if(manaClock>2.4&&player.mp<6){player.mp++;manaClock=0;beep(840,.07,'sine',.025)}let dx=+keys.has('d')-+keys.has('a'),dy=+keys.has('s')-+keys.has('w');if(dx||dy){if(dx&&dy){dx*=.7071;dy*=.7071}player.dx=dx;player.dy=dy;move(player,dx*120*dt,dy*120*dt);player.walk+=dt*11;}else player.walk=0;player.hurt=Math.max(0,player.hurt-dt);
+function tick(dt){if(state!=='play')return;elapsed+=dt;manaClock+=dt;if(manaClock>2.4&&player.mp<6){player.mp++;manaClock=0;beep(840,.07,'sine',.025)}let dx=psX||+keys.has('d')-+keys.has('a'),dy=psY||+keys.has('s')-+keys.has('w');if(dx||dy){if(dx&&dy){dx*=.7071;dy*=.7071}player.dx=dx;player.dy=dy;move(player,dx*120*dt,dy*120*dt);player.walk+=dt*11;}else player.walk=0;player.hurt=Math.max(0,player.hurt-dt);
 for(const e of enemies){if(e.hp<=0)continue;e.hurt=Math.max(0,e.hurt-dt);let d=dist(e,player);if(d<150&&d>1){const x=(player.x-e.x)/d,y=(player.y-e.y)/d;move(e,x*24*dt,y*24*dt);}if(d<24){player.hp=Math.max(0,player.hp-6*dt);player.hurt=.13;}}
 for(const s of shots){s.x+=s.dx*dt;s.y+=s.dy*dt;s.life-=dt;if(Math.random()>.32)spark(s.x,s.y,'#ffac55',1);const target=enemies.find(e=>e.hp>0&&dist(e,s)<17);if(target||blocked(s,s.x,s.y)){blast(s,target);s.life=0;}}shots=shots.filter(s=>s.life>0);
 for(const e of enemies.filter(e=>e.hp<=0))spark(e.x,e.y,'#bcffba',35);enemies=enemies.filter(e=>e.hp>0);particles=particles.filter(p=>p.life>0);for(const p of particles){p.x+=p.dx*dt;p.y+=p.dy*dt;p.life-=dt;}shake=Math.max(0,shake-dt*18);
@@ -32,5 +437,14 @@ function hero(){let {x,y,dx,dy,walk,hurt}=player;ellipse('#172e2688',x,y+1,12,5)
 function spirit(e){let {x,y,hp,hurt}=e,b=Math.sin(elapsed*4+x)*3;ellipse('#183b3580',x,y,13,5);ellipse(hurt?'#fcffce':'#3d7c83',x,y-16+b,15,16);ellipse('#5eaca4',x-2,y-21+b,11,10);poly('#478c85',[[x-13,y-13+b],[x-10,y-1+b],[x-3,y-8+b],[x+4,y-2+b],[x+13,y-10+b]]);ellipse('#fbe4aa',x-5,y-19+b,2.5,3);ellipse('#fbe4aa',x+5,y-19+b,2.5,3);fill('#203a38',x-14,y-41,28,3);fill('#dc906d',x-14,y-41,28*hp/20,3);}
 const ground=document.createElement('canvas');ground.width=ground.height=1000;const gg=ground.getContext('2d');gg.fillStyle='#366548';gg.fillRect(0,0,1000,1000);for(let y=0;y<1000;y+=8)for(let x=0;x<1000;x+=8){let r=seed(x,y);gg.fillStyle=r>.5?'#57805630':'#142e321b';gg.fillRect(x,y,8,8);if(r>.92){gg.fillStyle='#9ab06c88';gg.fillRect(x,y,2,4);}}for(const [,x,y] of path){gg.fillStyle='#9a9169';gg.beginPath();gg.ellipse(x,y,22,22,0,0,Math.PI*2);gg.fill()}for(const [,x,y] of path){for(let i=0;i<6;i++){const a=seed(x+i,y),b=seed(y+i,x);gg.fillStyle='#cfbd8c77';gg.fillRect(x+(a-.5)*30,y+(b-.5)*30,3,2)}}
 function draw(){const x=clamp(player.x-320,0,360),y=clamp(player.y-240,0,520);g.save();g.translate(-x+(Math.random()-.5)*shake,-y+(Math.random()-.5)*shake);g.drawImage(ground,0,0);let objs=[...decor.map(o=>({...o,type:'decor'})),...enemies.map(o=>({...o,type:'spirit'})),{...player,type:'hero'}].sort((a,b)=>a.y-b.y);for(const o of objs){if(o.x<x-70||o.x>x+710||o.y<y-10||o.y>y+560)continue;o.type==='hero'?hero():o.type==='spirit'?spirit(o):drawDecor(o)}for(const s of shots){ellipse('#ffb45055',s.x,s.y,12,12);ellipse('#f9843c',s.x,s.y,7,7);ellipse('#fff0bb',s.x,s.y,4,4)}for(const p of particles){g.globalAlpha=clamp(p.life*3,0,1);fill(p.c,p.x,p.y,3,3)}g.globalAlpha=1;g.restore();const v=g.createRadialGradient(320,240,100,320,240,400);v.addColorStop(0,'#05222000');v.addColorStop(1,'#071d2d88');g.fillStyle=v;g.fillRect(0,0,640,480);$('hp').textContent=Math.ceil(player.hp);$('health').style.width=player.hp+'%';$('mana').textContent='◆'.repeat(player.mp)+'◇'.repeat(6-player.mp);$('remaining').textContent=enemies.length;$('time').textContent=String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(Math.floor(elapsed%60)).padStart(2,'0');}
-function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;tick(dt);draw();requestAnimationFrame(loop)}reset();requestAnimationFrame(loop);
+function loop(t){const dt=Math.min((t-last)/1000,.05);last=t;window.ArcadePads.tick(dt);tick(dt);draw();requestAnimationFrame(loop)}reset();
+let psX=0,psY=0
+window.ArcadePads.attach('trial',{manual:true,canvas:C,home:'../../',paused:()=>state==='paused',pause:on=>{if(on&&state==='play'||!on&&state==='paused')pause()},restart:start,release:()=>{psX=psY=0},actions:()=>[['Toggle sound',()=>$('sound').click()]],frame:a=>{
+ psX=a.x;psY=a.y
+ if(a.hit(0,7)){if(state==='play')cast();else start()}
+ if(a.hit(3))$('sound').click()
+}})
+
+
+requestAnimationFrame(loop);
 </script></body></html>
