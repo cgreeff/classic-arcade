@@ -1,14 +1,16 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const app=$('app'),bar=$('bar'),modal=$('modal');
-const colors=['Red','Blue'],levels=['Easy','Normal','Hard','Expert'];
+const colors=['Red','Blue','Jade','Violet'],levels=['Easy','Normal','Hard','Expert'];
 const describe=id=>({c4:'Armored body with two heads',a15:'Armored junction',h15:'Four heads'})[id]||labels[id[0]];
 const labels={b:'Body',h:'Head',i:'Injury',a:'Armor',c:'Body + head',t:'Todd',s:'Starter'};
 const difficulty=['Plays by instinct and leaves openings.','Looks for points and steals.','Plans for your reply and competes for space.','Weighs threats, steals and follow-up moves.'];
 const data=(key,def)=>{try{return JSON.parse(Rooms.read(key))??def}catch{return def}};
-let prefs={swap:0,sound:true,hints:true,motion:true,haptics:true,level:1,first:0,side:0,...data('prefs',{})};
+let prefs={format:0,swap:0,strays:true,sound:true,hints:true,motion:true,haptics:true,level:1,first:0,side:0,...data('prefs',{})};
 let mode='home',state=null,log=[],worker=null,cpuTimer,thinking=false,busy=false,selection=null,dialogAction='',saved=data('local',null),seat=0,notice='',toastId,sound;
+let invalid=null,swapSlots=[],joinTeam=-1,waitingState=null;
 const paths={
+ book:'M12 6C9 4 5 3.5 2 4v15c3-.5 7 0 10 2 3-2 7-2.5 10-2V4c-3-.5-7 0-10 2v15',
  back:'M20 12H4m7-7-7 7 7 7',next:'m9 5 7 7-7 7',help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2m0 3v.1',
  gear:'M10 2h4l.7 2.5 2 .9 2.4-1.2 2.4 3.6-1.9 2.1v4l1.9 2.1-2.4 3.6-2.4-1.1-2 .9L14 22h-4l-.7-2.6-2-.9-2.4 1.1L2.5 16l1.9-2.1v-4L2.5 7.8l2.4-3.6 2.4 1.2 2-.9ZM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z',
  bot:'M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2ZM12 7V3M10 3h4M8 12v2m8-2v2m-6 3h4M1 12v3m22-3v3',
@@ -50,13 +52,14 @@ function ping(type='click'){
 function show(title,html,action=''){
  dialogAction=action;
  modal.classList.toggle('countEditor',action==='counts');
+ modal.dataset.page=action;
  modal.innerHTML=`<div class="title"><h2 id="modal-title">${title}</h2>${iconButton('dismiss','close','Close')}</div><div class="stack">${html}</div>`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;
 }
-function close(){modal.close();modal.classList.remove('countEditor');dialogAction='';draft=null}
+function close(){modal.close();modal.replaceChildren();delete modal.dataset.page;modal.classList.remove('countEditor');dialogAction='';draft=null}
 function warn(msg){
  const el=modal.open?modal.querySelector('.error'):$('error');
- if(el)el.textContent=msg;else if(modal.open){const p=document.createElement('p');p.className='error';p.textContent=msg;modal.append(p)}else toast(msg);
+ if(el){el.textContent=msg;el.scrollIntoView({block:'nearest'})}else if(modal.open){const p=document.createElement('p');p.className='error';p.textContent=msg;modal.append(p)}else toast(msg);
 }
 function cancelBot(){worker?.terminate();worker=null;clearTimeout(cpuTimer);thinking=false}
 function home(){
@@ -68,9 +71,9 @@ function home(){
   <div class="menu"><div class="kicker">Choose your match</div>
    ${Rooms.read('room')?action('resumeOnline','refresh','Rejoin room','Continue your online match','resume'):''}
    ${saved? action('resume','refresh','Continue game','Turn '+(saved.state.ply+1)+' · '+(saved.mode==='local'?'Pass & play':levels[saved.level]+' computer'),'resume'):''}
-   ${action('solo','bot','Play computer','Four difficulty levels','primary')}
-   ${action('online','globe','Play online','Invite a friend or find a room')}
-   ${action('local','local','Pass & play','Two players on one screen')}
+   ${action('solo','bot','Play computer','Four levels · Duel, teams or free-for-all','primary')}
+   ${action('online','globe','Play online','Invite friends or find a room')}
+   ${action('local','local','Pass & play','2–4 players on one screen')}
   </div></div>`;
  window.scrollTo(0,0);
 }
@@ -78,24 +81,153 @@ function home(){
 let guide=null,lessonIndex=0,covered=false,options=[],slot=-1,orient=0,preview='',message='',scale=1,panX=0,panY=0,pendingRoom=null;
 const buttons=(key,a,v)=>`<div class="pills">${a.map((label,i)=>`<button data-act="set" data-key="${key}" data-val="${i}" aria-pressed="${v===i}">${label}</button>`).join('')}</div>`;
 const check=(name,text)=>`<label class="toggle"><input data-pref="${name}" type="checkbox" ${prefs[name]?'checked':''}>${text}</label>`;
-const firstOptions=()=>`<div class="field">First turn${buttons('first',['Red','Blue','Random'],prefs.first)}</div>`;
-const swapOptions=()=>`<div class="field">Whole-rack swaps${buttons('swap',['Only if stuck','Any turn'],prefs.swap)}</div>`;
+
+const formats=Object.keys(Coil.formats),formatLabels=['Duel','2v2','3 FFA','4 FFA'];
+const formatNames={duel:'Duel',teams:'2v2 teams',trio:'3-player free-for-all',royale:'4-player free-for-all'};
+const formatNotes={
+ duel:'Two players, two colors. Build, steal and close your snakes.',
+ teams:'Four players, two teams. Share your color, score and rack. Red 1 → Blue 1 → Red 2 → Blue 2.',
+ trio:'Free-for-all with three private racks. One bridge can steal from both rivals.',
+ royale:'Free-for-all with four private racks. Connect several rival snakes in one steal.'
+};
+const trades=['blocked','any','four'],tradeLabels=['When stuck','Any turn','Pick four'];
+const format=()=>formats[prefs.format]||'duel';
+const goalLabel=o=>o.target?'First to '+o.target:'High score';
+const goalGroup=f=>['trio','royale'].includes(f)?'ffaGoal':'goal';
+const rulesForNew=()=>{
+ const f=format(),group=goalGroup(f);
+ const o={format:f,hand:prefs.hand??7,trade:trades[prefs.swap]||'blocked',pass:prefs.pass??false,free:prefs.free??false,bridge:prefs.bridge??false,oneWound:prefs.oneWound??false,target:prefs[group]??(group==='ffaGoal'?9:13)};
+ return Coil.ruleError(o)?{...Coil.standard,format:f}:o;
+};
+const seatName=(f,i)=>f==='teams'?colors[i%2]+' '+(i<2?1:2):colors[i];
+const player=(s,i)=>seatName(Coil.settings(s).format,i);
+const seatLabels=()=>Array.from({length:Coil.formats[format()]},(_,i)=>seatName(format(),i));
+const firstOptions=()=>{
+ const options=[...seatLabels(),'Random'];
+ return '<div class="field">First turn<div class="pills">'+options.map((text,i)=>{
+   const v=text==='Random'?2:i<2?i:i+1;
+   return '<button data-act="set" data-key="first" data-val="'+v+'" aria-pressed="'+(prefs.first===v)+'">'+text+'</button>';
+ }).join('')+'</div></div>';
+};
+const swapOptions=()=>`<div class="field">Swap rule${buttons('swap',tradeLabels,prefs.swap)}<small class="note" data-trade>${tradeText(rulesForNew())}</small></div>`;
+function tradeText(o){
+ return o.trade==='four'?'Choose four tiles to swap on any turn.':o.trade==='any'?'Swap your full rack on any turn.':'Swap your full rack only when no tile fits.';
+}
+function summary(o){
+ return o.hand+' tiles · '+goalLabel(o)+' · '+(o.trade==='four'?'Swap 4':o.trade==='any'?'Swap anytime':'Swap if stuck');
+}
+function formatChoice(){
+ return `<div class="field formats">Game mode${buttons('format',formatLabels,formats.indexOf(format()))}
+   <span class="note">${formatNotes[format()]}</span></div>`;
+}
+function tableButton(back,s=null){
+ const o=s?Coil.settings(s):rulesForNew();
+ return `<button class="tileChoice ruleChoice" data-act="table" data-back="${back}"><span>Table rules<b data-options>${summary(o)}</b></span>${ico('next')}</button>`;
+}
+function setup(which){
+ const cpu=which==='solo';
+ return `${formatChoice()}
+ ${cpu?`<div class="field">Difficulty${buttons('level',levels,prefs.level)}<p class="note" id="difficulty">${difficulty[prefs.level]}</p></div>
+ <div class="field">Your seat${buttons('side',seatLabels(),prefs.side)}</div>`:''}
+ ${firstOptions()}${swapOptions()}${tableButton(which)}`;
+}
+function updateSetup(){
+ const container=$('setup');
+ if(container)container.innerHTML=setup(container.dataset.mode);
+}
 function startOptions(which){
  const cpu=which==='solo';
  show(cpu?'Play computer':'Pass & play',`
-   ${cpu?`<div class="field">Difficulty${buttons('level',levels,prefs.level)}<p class="note" id="difficulty">${difficulty[prefs.level]}</p></div>
-   <div class="field">Your color${buttons('side',colors,prefs.side)}</div>`:'<p>Share one screen. We’ll cover each rack between turns. Pass the device before revealing your tiles.</p>'}
-   ${firstOptions()}${swapOptions()}${tileChoice(which)}
+   ${cpu?'':'<p class="note">Pass the screen before revealing each rack.</p>'}
+   <div class="stack" id="setup" data-mode="${which}">${setup(which)}</div>${tileChoice(which)}
    ${saved?'<p class="note">Starting a match replaces your saved local game.</p>':''}
-   <button class="primary" data-act="begin" data-mode="${which}">${ico('play')} Start match</button>`);
+   <p class="error" role="alert"></p>
+   <button class="primary startMatch" data-act="begin" data-mode="${which}">${ico('play')} Start match</button>`,'setup');
 }
 function settings(){
- show('Settings',`${check('sound','Tile sounds')}${check('motion','Animations')}${check('haptics','Vibrate on supported devices')}${check('hints','Highlight legal spaces')}
+ const s=currentDeal();
+ show('Settings',`${s?`<p class="note">${formatNames[Coil.settings(s).format]}${Rooms.current?(Rooms.current.seat===0?' · You host this room':' · The host sets the rules'):''}</p>`:formatChoice()}
+ ${tableButton('settings',s)}
+ ${mode==='solo'?`<div class="field">Computer difficulty${buttons('level',levels,prefs.level)}<p class="note" id="difficulty">${difficulty[prefs.level]}</p></div>`:''}
+ ${check('sound','Tile sounds')}${check('motion','Animations')}${check('haptics','Vibrate on supported devices')}${check('hints','Highlight legal spaces')}${check('strays','Show unclaimed bodies in gray')}
  ${tileChoice('settings')}
- ${currentDeal()?'<p class="note">Your tile counts apply to future games. View the inventory below for this table.</p>':''}
+ ${s?'<p class="note">Editing tile counts affects future games. See Match inventory for the tiles in play.</p>':''}
  <button data-act="tutorial">${ico('play')} Play tutorial</button>
- <button data-act="help">${ico('help')} Rules &amp; controls</button>
- <button data-act="inventory">${currentDeal()?'Match inventory':'Tile inventory'}</button><p class="note">Snakes of Wrath by Young Jerks. Unofficial fan adaptation of the 2023 booklet. The default 90-tile mix is estimated because the booklet omits individual counts.</p>`);
+ <button data-act="help">${ico('book')} Rulebook &amp; controls</button>
+ <button data-act="inventory">${s?'Match inventory':'Tile inventory'}</button><p class="note">Snakes of Wrath by Young Jerks. Unofficial fan adaptation of the 2023 booklet. The default 90-tile mix is estimated because the booklet omits individual counts.</p>`,'settings');
+}
+let ruleDraft=null,tableBack='',savingRules=false;
+function tableEditor(back){
+ const s=currentDeal(),r=Rooms.current;
+ const guest=r&&r.seat!==0,old=r&&!s.rules,done=s&&Coil.finish(s);
+ const locked=guest||old||done;
+ tableBack=back;ruleDraft={...(s?Coil.settings(s):rulesForNew())};
+ const o=ruleDraft;
+ const lockText=done?'This match is over.':old?'This older room keeps its original rules.':guest?'The host controls these rules. Your personal presets stay saved.':'';
+ const row=(label,key,values,names,disabled=false)=>`<div class="field">${label}<div class="pills" role="group" aria-label="${label}">${values.map((value,i)=>`<button data-act="rulePick" data-rule="${key}" data-value="${value}" aria-pressed="${o[key]===value}" ${locked||disabled?'disabled':''}>${names[i]}</button>`).join('')}</div></div>`;
+ const note=locked?lockText:s?'Applies to everyone now and on rematches. Your new-game defaults stay saved.':'Saved for games you start or host on this device.';
+ show('Table rules',`<div class="ruleScroll"><p class="note"><b>${formatNames[o.format]}</b> · ${note}</p>
+  ${locked||s?.ply?'':`<div class="presets"><button data-act="preset" data-kind="classic">2023 classic</button><button data-act="preset" data-kind="later">8-tile edition</button></div>`}
+  ${row(o.format==='teams'?'Tiles per team':'Tiles per hand','hand',[7,8],['7 tiles','8 tiles'])}
+  <p class="note ruleNote" id="handNote"></p>
+  ${row('Swap rule','trade',trades,tradeLabels)}
+  <p class="note ruleNote" id="tradeNote"></p>
+  ${row('Passing','pass',[false,true],['Only if stuck','Any turn'])}
+  ${row('Winning score','target',[9,13,17,21,0],['9','13','17','21','High'])}
+  <p class="note ruleNote" id="targetNote"></p>
+  ${row('Opening move','free',[false,true],['From center','Free start'],!!s?.ply)}
+  <p class="note ruleNote" id="openingNote"></p>
+  ${row('Claiming a stray','bridge',[false,true],['Head only','Head or bridge'])}
+  <p class="note ruleNote">A bridge connects your own snake directly to the stray.</p>
+  ${row('Injuries per snake','oneWound',[false,true],['Multiple','One at a time'])}
+  <p class="note ruleNote">Existing wounds stay in play. Each body can only be injured once.</p>
+  </div><p class="error" role="alert"></p>
+  <div class="tableFoot"><button data-act="ruleBack">${locked?'Back':'Cancel'}</button>
+  ${locked?'':`<button class="primary" data-act="applyRules">${s?'Apply to table':'Save rules'}</button>`}</div>`,'rules');
+ refreshRules();
+ const scroller=modal.querySelector('.ruleScroll');
+ const showMore=()=>modal.classList.toggle('moreRules',scroller.scrollHeight-scroller.scrollTop>scroller.clientHeight+5);
+ scroller.addEventListener('scroll',showMore);showMore();
+}
+function refreshRules(){
+ const o=ruleDraft,s=currentDeal();
+ for(const el of modal.querySelectorAll('[data-rule]'))el.setAttribute('aria-pressed',String(String(o[el.dataset.rule])===el.dataset.value));
+ $('tradeNote').textContent=tradeText(o)+' A swap uses your turn.';
+ $('handNote').textContent=s&&o.hand!==Coil.settings(s).hand?(o.hand===8?'Each rack draws up to eight now.':'Keep your tiles. Draw again when below seven.'):'';
+ $('targetNote').textContent=o.target?'The first side to reach '+o.target+' wins.':'Play until the tiles run out or all sides pass in a row.';
+ $('openingNote').textContent=(s?.ply?'Locked after the first turn. ':'')+(o.free?'Start anywhere a normal move fits.':'Each side starts at the center.'+(Coil.sides(o)>2?' If boxed out, play normally.':''));
+}
+function ruleBack(){
+ ruleDraft=null;
+ if(tableBack==='settings')settings();
+ else if(['solo','local'].includes(tableBack))startOptions(tableBack);
+ else {close();updateSetup()}
+}
+async function applyRules(){
+ if(savingRules||!ruleDraft)return;
+ const s=currentDeal(),o={...ruleDraft};
+ try{
+   savingRules=true;
+   if(s){
+     if(Rooms.current){
+       const btn=modal.querySelector('[data-act="applyRules"]');btn.disabled=true;
+       await Rooms.act('rules',o);
+     }else{
+       const next=Coil.revise(s,o);
+       cancelBot();state=next;log=[];clearMove();saveLocal();render();
+       if(mode==='solo'&&!mine())bot();
+     }
+     close();ruleDraft=null;toast('Table rules updated · '+summary(o));
+   }else{
+     const bad=Coil.ruleError(o);if(bad)throw Error(bad);
+     Object.assign(prefs,{hand:o.hand,pass:o.pass,swap:trades.indexOf(o.trade),free:o.free,bridge:o.bridge,oneWound:o.oneWound,[goalGroup(o.format)]:o.target});
+     preferences();updateSetup();ruleBack();
+   }
+ }catch(e){
+   if(e.closed)return connectionError(e);
+   warn(e.message);
+   const btn=modal.querySelector('[data-act="applyRules"]');if(btn)btn.disabled=false;
+ }finally{savingRules=false}
 }
 // Settings are personal. Only a new deal takes a snapshot of these counts.
 const groups=[['b','Bodies'],['a','Armor'],['i','Injuries'],['h','Heads'],['c','Mixed'],['t','Special']];
@@ -172,7 +304,7 @@ function updateCounts(){
  }
  const note=$('countError');
  note.classList.toggle('invalid',!!error);
- note.textContent=error||'15–'+Coil.maxTiles+' tiles including 1 starter. Set a count to 0 to omit it.';
+ note.textContent=error||'For '+formatNames[format()]+', use at least '+Coil.required(rulesForNew())+' tiles. Set any shape to 0 to omit it.';
  modal.querySelector('[data-act="saveCounts"]').disabled=!!error;
 }
 function finishCounts(save){
@@ -213,10 +345,10 @@ function inventory(){
       <figcaption>${caption(id)} <b>×${count(id)}</b></figcaption></figure>`).join('')}</div></section>`;
  }).join('');
  show('Tile inventory',`<div class="tileIntro"><b>${deck.length} tiles · 1 starter + ${deck.length-1} to draw</b>
- <p class="note">${old?'This match uses the previous deal.':custom?match?'This table uses custom counts. Both players share the same set.':'These are your saved counts for new games and rooms you host.':'Default set. Individual quantities are estimates based on the booklet and photos.'}</p></div>
+ <p class="note">${old?'This match uses the previous deal.':custom?match?'This table uses custom counts. Everyone shares this set.':'These are your saved counts for new games and rooms you host.':'Default set. Individual quantities are estimates based on the booklet and photos.'}</p></div>
  ${match?'':'<button data-act="counts" data-back="inventory">Edit tile counts</button>'}
  ${sections}
- <p class="note">Each picture shows one shape. The two colors are opposite faces. Turn a tile halfway around to reverse it.</p>
+ <p class="note">Each picture shows one shape. Colors mark ownership. Turn a tile halfway around to reverse it.</p>
  <button data-act="compare">What differs from the box?</button>
  <button data-act="tileKey">Tile guide</button>`);
 }
@@ -224,14 +356,16 @@ function compare(){
  show('Table rules',`<div class="stack help">
  <p><strong>Which box?</strong> This edition follows the 2023 Weast Coast booklet. Both players start from the center, keep seven tiles and race to 13. The later Op version uses eight, allows passing by choice and swaps four at a time.</p>
  <p><strong>Tile mix.</strong> One starter is confirmed. The other 89 slots are a reconstruction. The booklet has no breakdown by shape. Draw odds can differ, including how often you can repair a wound.</p>
- <p><strong>Custom sets.</strong> Open Settings and choose Tile counts. Change any drawable shape, then save. The host’s counts apply to everyone in the room, including rematches. A set needs one starter, two or more healthy bodies and 15 to ${Coil.maxTiles} tiles in all. With fewer than 22 tiles there isn’t enough for a full swap, so each player gets at least one opening body.</p>
+ <p><strong>Custom sets.</strong> Open Settings and choose Tile counts. Change any drawable shape, then save. The host’s counts apply to everyone in the room, including rematches. A set needs one starter and enough tiles to fill every rack. Center openings need a healthy body per color. On small deals without enough for a full swap, each rack gets an opening body.</p>
  <p><strong>What the photos show.</strong> In a single game photo, three four-way bodies appear together. A second shot shows two four-head pieces alongside the starter. A product photo shows a straight body with two independent heads. These examples give us lower bounds.</p>
  <p><strong>Estimates.</strong> The default set deals three four-way bodies, two four-head pieces, two straight bodies with two heads and one Todd. The armored and injured top forks are inferred. The two-head corners and single-head straight body are unconfirmed. They start at zero copies, and you can enable them in Tile counts.</p>
  <p><strong>Rack swaps.</strong> The booklet offers a pass or a complete swap when stuck. “Any turn” also allows a swap with moves available, following the publisher’s clarification. A swap spends the turn. We draw the whole rack before returning the old pieces, so the bag must have enough left.</p>
+ <p><strong>Optional play.</strong> The eight-tile preset allows voluntary passes, chosen four-tile trades and a free opening. We still draw replacements before returning discards. You can adjust these options separately. The alternate goals, one-wound limit, team rotation, shared team racks and free-for-all rules are arcade variations. You can also allow the community option to claim a stray by bridging from your own snake.</p>
  <p><strong>Strays and heads.</strong> A loose body needs a head played directly onto it before it can grow. A head and the body printed beside it work independently. Two heads can’t face each other across a seam. Rotations are half turns only.</p>
  <p><strong>Injuries.</strong> We treat sealed paths as safe from further attacks, even while waiting for a final repair. Separate exposed bodies on an open snake can each be injured once. A matching armored body can heal a wound.</p>
- <p><strong>Stalemate.</strong> Two consecutive passes end a blocked game on points, even if a rack swap was possible. Equal scores draw. The booklet gives no procedure for a deadlock or a tie.</p>
+ <p><strong>Stalemate.</strong> If all colors pass in a row, high score wins even if someone could swap. Tied leaders share the result. The booklet gives no procedure for a deadlock or a tie.</p>
  <p class="note">These rules apply to new matches. A game saved before this update keeps its previous deal and rules.</p>
+ <a class="subtle" href="https://www.rulespal.com/snakes-of-wrath/faq/healthy-tile-on-headless-rogue-snake" target="_blank" rel="noopener noreferrer">Community discussion of strays ↗</a>
  <a class="subtle" href="https://weastcoast.games/products/snakes-of-wrath" target="_blank" rel="noopener noreferrer">Weast Coast booklet and photos ↗</a>
  <a class="subtle" href="https://www.youtube.com/watch?v=jr4SK_g0TZ8" target="_blank" rel="noopener noreferrer">Designer’s demonstration and rulings ↗</a>
  <a class="subtle" href="https://www.meeplemountain.com/reviews/snakes-of-wrath/" target="_blank" rel="noopener noreferrer">Photos of the four-way tiles ↗</a>
@@ -241,8 +375,8 @@ function compare(){
 }
 function tileKey(){
  const types=[
-   ['start','Starter','Start from one of the four black heads. Both players begin here.'],
-   ['b10','Body','Match a red or blue path. A loose body without a head can be claimed by either player.'],
+   ['start','Starter','Start from one of the four black heads. Each color begins here under the center rule.'],
+   ['b10','Body','Match a path in your color. A loose body without a head can be claimed by either player.'],
    ['h11','Head','Cap a path. Any unused head is a new starting point for either player.'],
    ['a6','Armor','The black band protects this body from injuries.'],
    ['i6','Injury','Match the exact shape of an open rival body. A wound freezes its snake.'],
@@ -257,31 +391,61 @@ function tileKey(){
  <p class="note">A gold dot marks a scored body. Tap any body on the table to inspect that snake.</p>
  <button data-act="help">How to play</button>`);
 }
-function help(){
- show('How to play',`<button class="primary" data-act="tutorial">${ico('play')} Try the guided tutorial</button>
- <button data-act="tileKey">See illustrated tile guide</button>
- <button data-act="inventory">${currentDeal()?'Match inventory':'Tile inventory'}</button>
- <div class="stack help">
- <p><strong>First to 13.</strong> Each player has a rack of seven. Choose a tile, tap a lit space and confirm. We draw a replacement for you. Tiles stay horizontal. Turn a piece 180° to switch ends.</p>
- <p><strong>Build.</strong> Both opening moves grow from the center. Start at a black head or extend your color. Every touching edge must match. Heads on a shared tile are independent.</p>
- <p><strong>Close.</strong> Cap the open ends with heads or loop them back. A healthy snake with at least two bodies and no loose ends scores one per body. Heads score zero. Todd is worth one point on his own.</p>
- <p><strong>Steal.</strong> Use a body to join your snake or a free head to a rival snake. The connected bodies flip to your color. An injury stays with the stolen snake.</p>
- <p><strong>Injure and heal.</strong> Stack a matching injury on an open enemy body to freeze that snake. Match the shape with a healthy body to heal it. Armor and repaired bodies resist attacks. You can’t extend your own wounded snake.</p>
- <p><strong>Go rogue.</strong> Touch the layout without blocking paths. A body without a head is a stray. Either player can claim it by playing a head directly onto it. Claim it before extending it. A tile with a separate black head leaves that head available to either player.</p>
- <p><strong>Rack swaps.</strong> ${state?.swapAny?'This table allows whole-rack swaps on any turn.':'By default you can swap your whole rack only if stuck. Choose Any turn when starting a match to allow voluntary swaps.'} A swap costs a turn and requires enough tiles in the bag. Pass only when stuck.</p>
- <p><strong>End of play.</strong> If all tiles are played or both players pass in succession, high score wins. Equal scores draw.</p>
- <button data-act="compare">What differs from the box?</button>
- <p><strong>Controls.</strong> Drag the table to pan, pinch or use + and − to zoom. Tap Fit to recenter. Select a tile twice to turn it. Use 1–7, R and Enter on a keyboard. On a controller, use the D-pad to browse, ✕ to choose, L1 / R1 for tiles, △ to turn, □ to place and Options for settings. Create opens the rules. Click the right stick to fit the table.</p>
- <a class="subtle" href="https://board-game-rules.com/boardgames/snakes-of-wrath/#official-rules" target="_blank" rel="noopener noreferrer">Illustrated rules ↗</a></div>`);
+
+const ruleNames={turn:'Taking a turn',opening:'Opening move',adjacent:'Touch the table',edges:'Match every edge',heads:'Heads meet bodies',stack:'Covering tiles',
+  attack:'Injuring a snake',armor:'Protection',heal:'Repairing wounds',stray:'Claiming a stray',steal:'Stealing a snake',close:'Closing a snake',swap:'Swaps and passes',goal:'Winning',seats:'Seats and teams'};
+function bookSections(o){
+ const multi=Coil.sides(o)>2;
+ const partner=o.format==='teams';
+ return [
+ ['seats','start',formatNotes[o.format]+(partner?' Teammates see the same tiles and build the same snakes. Only the active teammate can move.':multi?' Each color keeps its own points and injuries. Play follows the score cards in order.':' Players alternate after every placement, trade or pass.'),'Table format'],
+ ['turn','b6','Choose one of your '+o.hand+' tiles, tap the table to preview, then confirm. Tap the same tile again to turn it 180°. Tiles always lie horizontally. Draw back up to '+o.hand+' while the bag lasts.','How to play · p. 3'],
+ ['opening','start',o.free?'Free start is on. You can play any normal legal move from the first turn, including a rogue tile.':'The first tile for each '+(partner?'team':'color')+' must be a healthy body connected to one of the four center heads. Armor counts. Passing or swapping does not use that first placement.'+(multi?' In free-for-all, if nothing in your rack fits the center, play a normal move instead.':''),o.free?'Table option':'Setup · p. 2'],
+ ['adjacent','t','Every new tile must share a full edge with another tile. A corner alone leaves a gap. A rogue tile can touch blank sides without joining a snake. Todd scores one immediately wherever all touching sides are blank.','Go rogue · p. 3'],
+ ['edges','b7','Check every neighbor, even one that belongs to a different snake. Blank sides can only touch blank sides. Never cover an open head or body with a blank edge or point a path into a blank wall.','Build · p. 3'],
+ ['heads','c4','A black head must meet a body, never another head. A free head can start any color. On a mixed tile, each black head is separate from the colored body, even when that body has scored.','Tiles · p. 2'],
+ ['stack','i6','Most moves use empty spaces. Only a matching injury or a matching healthy repair goes on an occupied space. Match the actual openings after rotation. You cannot replace a tile just to redirect a path.','Injure or heal · p. 3'],
+ ['attack','i10','Cover an open rival body with an injury of exactly the same shape. '+(o.oneWound?'This table allows only one injury at a time on each snake.':'Choose a different unprotected body to wound the same snake again.')+' An injury stays with a stolen snake. This table treats sealed paths as safe.','Injure or heal · p. 3'],
+ ['armor','a6','A black band protects an armored body, including the body on a mixed tile. A green cross marks a body that has already healed. You cannot injure either. Try a different ordinary body in that snake.','Tiles · pp. 2–3'],
+ ['heal','b10','Place a healthy body of the same shape over your own wound. A matching armored body also works. Heal every wound before growing, capping or scoring this snake. A sealed snake scores when its last wound heals.','Injure or heal · p. 3'],
+ ['stray','b3','A loose path without a head is a stray. By default, these bodies turn gray on the board. Any side may claim it by connecting a head directly to it. '+(o.bridge?'This table also lets you claim it by bridging from one of your established snakes.':'Adding a body alone does not claim it.'),'Go rogue · p. 3'],
+ ['steal','b11','You cannot simply extend or cap a rival’s path. Use a body to bridge it to one of your healthy snakes or to an open head already on the board. The connected rival bodies change color together. Wounds transfer too.'+(multi?' You can take several colors at once, but joining two rivals without an anchor is invalid.':''),'Stealing · p. 4'],
+ ['close','h10','Cap or loop every end, including the arms of a fork. You must have at least two bodies to seal a snake. Once healthy and sealed it awards one point per body. Heads score zero. A gold dot marks each scored body.','Closing · p. 4'],
+ ['swap','h5',tradeText(o)+' '+(o.trade==='four'?'Select exactly four. You keep the others. ':'')+'Draw before returning tiles, so the bag must hold enough replacements. '+(o.pass?'You may also pass by choice.':'You may pass only if you have no legal placement.')+' Either action ends your turn.','Current table rules'],
+ ['goal','t',(o.target?'Reach '+o.target+' points to win immediately. ':'High score is on. ' )+'If all racks are empty or every '+(partner?'team':'color')+' passes in succession, highest score wins. Equal leaders share the result.','Scoring · p. 4']
+ ];
 }
-function chooseFirst(){return prefs.first===2?Math.floor(Math.random()*2):prefs.first}
+function help(anchor=''){
+ const s=currentDeal(),o=s?Coil.settings(s):rulesForNew();
+ show('Rulebook',`<div class="bookScroll" tabindex="0">
+ <p class="kicker">${formatNames[o.format]}</p><p class="note">${summary(o)}</p>
+ <div class="bookTools"><button class="primary" data-act="tutorial">${ico('play')} Tutorial</button><button data-act="tileKey">Tile guide</button></div>
+ <button data-act="inventory">${s?'Match inventory':'Tile inventory'}</button>
+ <div class="chapters">${bookSections(o).map(([key,id,body,ref])=>`<section data-chapter="${key}" class="${anchor===key?'focusRule':''}">
+   <div>${Art.face(id,0,id[0]==='i'?1:0)}<div><small>${ref}</small><h3>${ruleNames[key]}</h3></div></div>
+   <p>${body}</p></section>`).join('')}</div>
+ <div class="stack help"><p><strong>Controls.</strong> Drag to pan. Pinch or use + and − to zoom. Fit recenters. Use 1–8, R and Enter on a keyboard. On a controller, use the D-pad to browse, ✕ to choose, L1 / R1 for tiles, △ to turn, □ to place and Options for settings. Create opens the rules. Click the right stick to fit.</p>
+ <p class="note">References use the PDF page numbers of the 2023 booklet. The explanations include the current table options and arcade rulings.</p>
+ <button data-act="compare">What differs from the box?</button>
+ <a class="subtle" href="https://board-game-rules.com/boardgames/snakes-of-wrath/#official-rules" target="_blank" rel="noopener noreferrer">Illustrated rules ↗</a></div></div>`,'book');
+ const scroll=modal.querySelector('.bookScroll'),section=scroll.querySelector('.focusRule');
+ if(section){
+   const align=()=>{if(scroll.isConnected)scroll.scrollTop+=section.getBoundingClientRect().top-scroll.getBoundingClientRect().top-5};
+   align();requestAnimationFrame(align);
+ }
+}
+function chooseFirst(){
+ const max=Coil.formats[format()];
+ return prefs.first===2?Math.floor(Math.random()*max):Math.min(max-1,prefs.first>2?prefs.first-1:prefs.first);
+}
 function clearMove(fit=false){
- preview='';selection=null;slot=-1;orient=0;message='';
+ preview='';selection=null;slot=-1;orient=0;message='';invalid=null;
  if(fit){panX=panY=0;scale=1}
 }
-function begin(which,first=chooseFirst(),swapAny=prefs.swap===1,counts=personalTiles){
- close();cancelBot();mode=which;seat=mode==='solo'?prefs.side:0;
- state=Coil.start(first,Math.random,swapAny,counts);log=[];covered=mode==='local';busy=false;notice='';clearMove(true);
+function begin(which,first=chooseFirst(),o=rulesForNew(),counts=personalTiles,chair=prefs.side){
+ const problem=Coil.dealError(counts,o);if(problem){warn(problem);return}
+ close();cancelBot();mode=which;seat=mode==='solo'?Math.min(chair,Coil.formats[o.format]-1):0;
+ state=Coil.start(first,Math.random,o.trade!=='blocked',counts,o);log=[];covered=mode==='local';busy=false;notice='';clearMove(true);
  saveLocal();if(!Rooms.read('tutorial'))lesson();else enter();
 }
 function saveLocal(){
@@ -302,14 +466,16 @@ function enter(){
 const mine=()=>mode==='lesson'||mode==='local'||state.turn===seat;
 function handover(){
  covered=true;
- show('Pass to '+colors[state.turn],`<p>Only ${colors[state.turn]} should see the next rack.</p><button class="primary" data-act="reveal">Show my tiles</button>`,'pass');
+ const label=player(state,state.turn),team=state.rules?.format==='teams';
+ show('Pass to '+label,`<p>${team?'Only '+label+' plays this turn. Both teammates use the same rack.':'Only '+label+' should see the next rack.'}</p><button class="primary" data-act="reveal">Show my tiles</button>`,'pass');
 }
 function result(){
- const [a,b]=state.score,winner=a===b?'Draw':colors[a>b?0:1]+' wins',r=Rooms.current;
- const asked=r&&(r.again&(1<<seat));
- show(winner,`<div class="versus"><b class="redtext">${a}</b> Red &nbsp; / &nbsp; Blue <b class="bluetext">${b}</b></div>
- <p>${Coil.finish(state)} in ${state.ply} turns. ${r?.again&&!asked?'Your opponent wants a rematch.':''}</p>
- <button data-act="rematch" class="primary" ${asked?'disabled':''}>${asked?'Waiting for opponent…':'Play again'}</button>
+ const best=Math.max(...state.score),leaders=colors.filter((_,i)=>state.score[i]===best),r=Rooms.current;
+ const winner=leaders.length===1?leaders[0]+' wins':leaders.length===state.score.length?'Draw':leaders.join(' & ')+' tie';
+ const asked=r&&(r.again&(1<<seat)),votes=r?[...r.again.toString(2)].filter(x=>x==='1').length:0;
+ show(winner,`<div class="standings">${state.score.map((v,i)=>`<div class="scorebox ${sideClass(i)} ${v===best?'hot':''}"><span>${colors[i]}</span><b>${v}</b></div>`).join('')}</div>
+ <p>${Coil.finish(state)} in ${state.ply} turns. ${votes?votes+' of '+Coil.seats(state)+' ready for another game.':''}</p>
+ <button data-act="rematch" class="primary" ${asked?'disabled':''}>${asked?'Waiting for players…':'Play again'}</button>
  <button data-act="dismiss">Review board</button><button data-act="menu">Main menu</button>`,'result');
 }
 function bot(){
@@ -319,7 +485,7 @@ function bot(){
  cpuTimer=setTimeout(()=>{
    if(location.protocol==='file:'||!window.Worker){go(think(visible,level));return}
    try{
-     worker=new Worker('bot.js?v=4');worker.onmessage=e=>go(e.data);
+     worker=new Worker('bot.js?v=5');worker.onmessage=e=>go(e.data);
      worker.onerror=()=>go(think(visible,level));worker.postMessage({state:visible,level});
    }catch{go(think(visible,level))}
  },prefs.motion?670:250);
@@ -341,7 +507,7 @@ function undo(){
  clearMove(true);saveLocal();render();if(state.turn!==seat)bot();
 }
 
-const sideClass=p=>p?'bluetext':'redtext';
+const sideClass=p=>['redtext','bluetext','jadetext','violettext'][p];
 const coordinates=k=>k.split(',').map(Number);
 const pointName=k=>{const [x,y]=coordinates(k);return !x&&!y?'starter':[(x?Math.abs(x)+(x<0?' left':' right'):''),(y?Math.abs(y)+(y<0?' up':' down'):'')].filter(Boolean).join(', ')};
 const actionName=m=>m?m.action+(m.taken?' '+m.taken:'')+(m.gain?' · +'+m.gain:''):'';
@@ -349,41 +515,45 @@ let legal=[],normalMoves=[],graph=null;
 let paintedBoard=null;
 function render(animate=false){
  const s=state;if(!s)return;
- const p=s.turn,done=Coil.finish(s),r=Rooms.current,hand=s.racks[mode==='local'||mode==='lesson'?p:seat];
+ const p=Coil.side(s),done=Coil.finish(s),r=Rooms.current,o=Coil.settings(s);
+ const local=mode==='local'||mode==='lesson',me=local?p:Coil.side(s,seat),hand=s.racks[me],team=o.format==='teams',n=s.racks.length;
  const enabled=mine()&&!done&&!covered&&!busy;
- graph=Coil.inspect(s.board);
+ graph=Coil.inspect(s.board,n);
  normalMoves=enabled?Coil.moves(s,s.racks[p],graph):[];
  legal=normalMoves.filter(m=>m.k);
  options=legal.filter(m=>m.slot===slot);
  selection=options.find(m=>m.k===preview&&m.r===orient);
- const swap=normalMoves.find(m=>m.action==='Exchange');
- const title=done?'Match over':mode==='lesson'?'Practice turn':mode==='local'?colors[p]+' to play':mine()?'Your turn':mode==='solo'?levels[prefs.level]+' is thinking…':'Waiting for '+colors[p];
- const last=s.last;
+ const swap=normalMoves.find(m=>m.action==='Exchange'),pass=normalMoves.find(m=>m.action==='Pass');
+ const active=player(s,s.turn),label=player(s,seat),name=mode==='solo'?levels[prefs.level]:active;
+ const title=done?'Match over':mode==='lesson'?'Practice turn':mode==='local'?active+' to play':mine()?'Your turn'+(team?' · '+label:''):mode==='solo'?name+' · '+active+'…':'Waiting for '+active;
+ const last=s.last,open=enabled&&Coil.canStart(s,hand,graph);
  const desc=message||notice||(selection?(selection.taken?'Flip '+selection.taken+' rival bodies to '+colors[p]+'.':selection.gain?'Score '+selection.gain+' points with this move.':selection.action==='Rogue'?'Touch the layout without joining a snake.':selection.action==='Injure'?'Freeze this snake until it heals.':selection.action==='Heal'?'Repair this body permanently.':selection.action==='Cap'?'Seal one end of the snake.':'Leave matching paths open.')
-   :slot>=0?(options.length?labels[hand[slot][0]]+' selected. Tap a '+(prefs.hints?'lit ':'')+'space.':'No legal space for this tile.')
-   :done?done:covered?'Rack hidden':busy?'Sending move…':!mine()?'You play '+colors[seat]+'.':!legal.length?(swap?'No legal tiles. Pass or swap your rack.':'No legal tiles. Pass to your opponent.'):Coil.opening(s)?'Pick a tile to grow from the center.':'Choose a tile, then a space.');
- const scoreCard=i=>`<div class="scorebox ${sideClass(i)} ${p===i&&!done?'hot':''}"><span>${colors[i]}<small>${mode==='local'||mode==='lesson'?'':i===seat?'You':mode==='solo'?levels[prefs.level]:'Rival'}</small></span><b>${s.score[i]}</b></div>`;
+   :slot>=0?(options.length?labels[hand[slot][0]]+' selected. Tap a '+(prefs.hints?'lit ':'')+'space.':'Tap a spot to see why this tile can’t go there.')
+   :done?done:covered?'Rack hidden':busy?'Sending move…':!mine()?'You play '+label+(team&&me===p?'. Your teammate has the rack.':'.'):!legal.length?(swap?'No legal tiles. Pass or swap.':'No legal tiles. Pass to continue.'):open?'Pick a tile to grow from the center.':Coil.opening(s)?'No center tile fits. Play any legal move.':'Choose a tile, then a space.');
+ const scoreCard=i=>`<div class="scorebox ${sideClass(i)} ${p===i&&!done?'hot':''}"><span>${colors[i]}<small>${local?'':i===me?team?label:'You':mode==='solo'?levels[prefs.level]:'Rival'}</small></span><b>${s.score[i]}</b></div>`;
  const inv=hand.map((id,i)=>{
    if(covered||!id)return '<div class="conceal">✦</div>';
-   const valid=legal.some(m=>m.slot===i);
    const mm=legal.find(m=>m.slot===i);
-   return `<button class="piece ${enabled&&!valid?'unavailable':''}" data-act="piece" data-slot="${i}" aria-pressed="${i===slot}" aria-label="${i+1}. ${describe(id)}${enabled&&!valid?', no legal space':''}" ${enabled?'':'disabled'}>${Art.face(id,slot===i?orient:mm?.r||0,id[0]==='i'?1-(mode==='local'||mode==='lesson'?p:seat):(mode==='local'||mode==='lesson'?p:seat))}</button>`;
+   return `<button class="piece ${enabled&&!mm?'unavailable':''}" data-act="piece" data-slot="${i}" aria-pressed="${i===slot}" aria-label="${i+1}. ${describe(id)}${enabled&&!mm?', no legal space':''}" ${enabled?'':'disabled'}>${Art.face(id,slot===i?orient:mm?.r||0,id[0]==='i'?(n>2?4:1-me):me)}</button>`;
  }).join('');
- app.innerHTML=`<div class="duel">
+ const swapButton=swap&&!guide?`<button class="swap" data-act="swap" aria-label="${swap.pick?'Choose four tiles to swap':'Swap entire rack'}">Swap${swap.pick?' 4':''}</button>`:'';
+ const passButton=pass&&!guide?`<button class="swap" data-act="pass">Pass</button>`:'';
+ const feedback=invalid?`<div class="tip reason" role="status"><div><b>${ruleNames[invalid.rule]}</b> ${invalid.text}</div>${iconButton('why','book','Open rulebook at '+ruleNames[invalid.rule])}</div>`:`<p class="tip" role="status">${desc}</p>`;
+ app.innerHTML=`<div class="duel ${n>2?'many':''} ${invalid?'blocked':''}">
  <section class="fieldside">
  <div class="boardbar"><div class="turnInfo">${mode==='live'?'Room '+r.code:'Turn '+(s.ply+(done?0:1))} <span>·</span> ${s.bag.length} in bag</div><div class="zoom"><button data-act="out" aria-label="Zoom out">−</button><button data-act="fit">Fit</button><button data-act="in" aria-label="Zoom in">+</button></div></div>
  <div id="arena" aria-label="Game table"><div id="plane"></div></div>
  </section>
  <section class="desk">
- <div class="duelscore">${scoreCard(0)}<div class="goal"><strong>13</strong>Goal</div>${scoreCard(1)}</div>
+ <div class="duelscore">${scoreCard(0)}<div class="goal"><strong>${o.target||'∞'}</strong>${o.target?'Goal':'High'}</div>${s.score.slice(1).map((_,i)=>scoreCard(i+1)).join('')}</div>
  <div class="barline"><h3 class="${sideClass(p)}" aria-live="polite">${title}</h3>
  ${mode==='solo'?`<button class="subtle" data-act="undo" ${!log.some(v=>v.turn===seat)?'disabled':''}>${ico('undo')} Undo</button>`:mode==='live'?'<button class="subtle" data-act="sync">Sync</button>':''}</div>
- <div class="rack">${inv}<button class="rotate" data-act="rotate" ${slot<0||!enabled?'disabled':''}>${ico('refresh')}<span>Turn</span></button></div>
- <p class="tip" role="status">${desc}</p>
+ <div class="rack ${hand.length===8?'eight':''}">${inv}<button class="rotate" data-act="rotate" ${slot<0||!enabled?'disabled':''}>${ico('refresh')}<span>Turn</span></button></div>
+ ${feedback}
  <div class="commit">${done?'<button class="primary" data-act="results">Results</button>':
- enabled&&!legal.length?normalMoves.map(m=>`<button data-act="stuck" data-type="${m.action}">${m.action}</button>`).join(''):
- `${swap&&!guide?'<button class="swap" data-act="swap" aria-label="Swap entire rack">Swap</button>':''}<button class="primary" data-act="place" ${selection&&enabled?'':'disabled'}>${selection?ico('check')+' '+actionName(selection):busy?'Sending…':mine()?'Place tile':'Opponent’s turn'}</button>`}</div>
- <p class="last">${last?`<b class="${sideClass(last.p)}">${colors[last.p]}</b> · ${actionName(last)}`:'First to 13 points'}${mode==='live'?' · Online':''}</p>
+ enabled&&!legal.length?normalMoves.map(m=>`<button data-act="stuck" data-type="${m.action}">${m.action==='Exchange'?m.pick?'Swap 4':'Swap rack':m.action}</button>`).join(''):
+ `${passButton}${swapButton}<button class="primary" data-act="place" ${selection&&enabled?'':'disabled'}>${selection?ico('check')+' '+actionName(selection):busy?'Sending…':mine()?'Place tile':'Waiting…'}</button>`}</div>
+ <p class="last">${last?`<b class="${sideClass(last.p)}">${last.seat==null?colors[last.p]:player(s,last.seat)}</b> · ${actionName(last)}`:goalLabel(o)} · ${formatNames[o.format]}</p>
  </section></div>`;
  draw(animate);
  paintedBoard=s.board;
@@ -405,10 +575,10 @@ function draw(animate=false){
    const [x,y]=coordinates(k),t=b[k],sel=selection?.k===k,possible=dest.has(k),g=graph.group[k];
    const hot=state.last?.k===k;
    const flipped=animate&&state.last?.taken&&t?.b&&paintedBoard?.[k]?.b&&paintedBoard[k].p!==t.p;
-   const active=sel?Coil.tile(selection.id,selection.r,selection.action==='Injure'?1-state.turn:state.turn):t;
+   const active=sel?Coil.tile(selection.id,selection.r,selection.action==='Injure'?t.p:Coil.side(state)):t;
    const label=[pointName(k),t?describe(t.id):'Empty',possible?'available':'',g?groupLabel(g):''].filter(Boolean).join(', ');
-   return `<button data-act="cell" data-pos="${k}" aria-label="${label}" class="cell ${t?'filled':'empty'} ${possible&&(guide||prefs.hints)?'valid':''} ${hot?'recent':''} ${flipped?'flip':hot&&animate?'drop':''} ${sel?'pending':''} ${g?.closed?'banked':''}" style="${position(x,y)}">
-    ${active?Art.face(active.id,active.r,active.p,active.healed):possible&&(guide||prefs.hints)?'<span>+</span>':''}
+   return `<button data-act="cell" data-pos="${k}" aria-label="${label}" class="cell ${invalid?.k===k?'refused':''} ${t?'filled':'empty'} ${possible&&(guide||prefs.hints)?'valid':''} ${hot?'recent':''} ${flipped?'flip':hot&&animate?'drop':''} ${sel?'pending':''} ${g?.closed?'banked':''}" style="${position(x,y)}">
+    ${active?Art.face(active.id,active.r,prefs.strays&&!sel&&g?.p===-1?4:active.p,active.healed):possible&&(guide||prefs.hints)?'<span>+</span>':''}
     ${possible&&t&&!sel?'<em>+</em>':''}${hot&&animate&&state.last.gain?`<strong class="points">+${state.last.gain}</strong>`:''}
    </button>`;
  }).join('');
@@ -417,38 +587,74 @@ function groupLabel(g){return (g.p===-1?'Stray':colors[g.p])+' · '+g.size+(g.si
 
 
 function pick(i){
+ if(!mine()||covered||busy||!state.racks[Coil.side(state)][i])return;
  if(slot===i){rotate();return}
- if(!legal.some(m=>m.slot===i)){message='No legal space for this '+labels[state.racks[state.turn][i][0]].toLowerCase()+'.';render();return}
- slot=i;preview='';orient=legal.find(m=>m.slot===i).r;message='';render();
+ invalid=null;slot=i;preview='';orient=legal.find(m=>m.slot===i)?.r||0;message='';render();
 }
 function rotate(){
  if(slot<0)return;
- if(options.some(m=>m.r!==orient)){
+ invalid=null;
+ if(options.some(m=>m.r!==orient)||!options.length){
    orient=1-orient;
    if(!options.some(m=>m.k===preview&&m.r===orient))preview='';
    message='Turned 180°. Tap a space to preview.';
  }else message='Only one orientation fits this tile.';
  render();
 }
+function explainAt(k,why){
+ preview='';message='';invalid={...why,k};render();
+ const el=app.querySelector('.reason');
+ if(el.getBoundingClientRect().bottom>innerHeight)el.scrollIntoView({block:'nearest'});
+}
 function cell(k){
- const fits=options.filter(m=>m.k===k);
+ const fits=options.filter(m=>m.k===k);invalid=null;
  if(fits.length){
    if(preview===k&&fits.length>1)orient=1-orient;
    else if(!fits.some(m=>m.r===orient))orient=fits[0].r;
    preview=k;message='';render();return;
  }
+ if(slot>=0&&mine()&&!covered&&!busy){
+   const why=Coil.explain(state,slot,k,orient,graph);
+   if(why)return explainAt(k,why);
+ }
  const t=state.board[k],g=graph.group[k];
  if(t)message=g?groupLabel(g)+(t.healed?' · Repaired':t.tag==='c'||t.tag==='a'?' · Armored':''):t.tag==='t'?'Todd · 1 point':t.tag==='s'?'Starter · Four independent heads':'Each black head starts a separate snake.';
- else message=slot<0?'Select a tile from the rack first.':'That space doesn’t fit. Try a matching edge.';
+ else message='Select a tile from the rack first.';
  render();
 }
+function swapDialog(){
+ const swap=normalMoves.find(m=>m.action==='Exchange');if(!swap)return;
+ const p=Coil.side(state),rack=state.racks[p];swapSlots=[];
+ const picker=swap.pick?`<p>Choose four tiles to replace. Keep the others. Swapping uses your turn.</p>
+   <div class="swapGrid">${rack.map((id,i)=>`<button data-act="mark" data-index="${i}" aria-label="Tile ${i+1}, ${describe(id)}" aria-pressed="false">${Art.face(id,0,id[0]==='i'?(state.racks.length>2?4:1-p):p)}</button>`).join('')}</div>
+   <b class="note" id="picked" role="status">0 of 4 selected</b>`:`<p>Trade all ${rack.length} tiles for a fresh rack. This uses your turn.</p>`;
+ show(swap.pick?'Swap four tiles':'Swap your rack?',`${picker}<button data-act="confirmSwap" class="primary" ${swap.pick?'disabled':''}>Swap and end turn</button><button data-act="dismiss">Keep my tiles</button>`,'swap');
+}
+function markSwap(el){
+ const i=+el.dataset.index;
+ if(swapSlots.includes(i))swapSlots=swapSlots.filter(j=>j!==i);
+ else if(swapSlots.length<4)swapSlots.push(i);
+ el.setAttribute('aria-pressed',String(swapSlots.includes(i)));
+ $('picked').textContent=swapSlots.length+' of 4 selected';
+ for(const b of modal.querySelectorAll('[data-index]'))b.disabled=swapSlots.length===4&&!swapSlots.includes(+b.dataset.index);
+ modal.querySelector('[data-act="confirmSwap"]').disabled=swapSlots.length!==4;
+}
+function passTurn(){
+ if(!normalMoves.some(m=>m.action==='Pass'))return;
+ const end=state.passes+1>=state.racks.length;
+ show(end?'End the game?':'Pass your turn?',`<p>${end?'Every other side has passed. Passing now ends the match on points.':'Keep all your tiles and let the next player move.'}</p>
+ <button class="primary" data-act="confirmPass">${end?'Pass and end game':'Pass turn'}</button><button data-act="dismiss">Keep playing</button>`,'passTurn');
+}
 async function commit(m){
- if(!m||busy)return;
+ if(!m||busy||!mine()||covered||Coil.finish(state))return;
  if(prefs.haptics&&navigator.vibrate)navigator.vibrate(14);
  if(mode!=='live'){localMove(m);return}
  busy=true;render();
- try{await Rooms.act('move',{slot:m.slot,k:m.k,action:m.action,r:m.r})}
- catch(e){connectionError(e)}
+ try{await Rooms.act('move',{slot:m.slot,k:m.k,action:m.action,r:m.r,slots:m.slots})}
+ catch(e){
+   if(e.rule&&ruleNames[e.rule])explainAt(m.k,{rule:e.rule,text:e.message});
+   else connectionError(e);
+ }
  finally{busy=false;if(mode==='live'&&state)render()}
 }
 const contacts=new Map();let drag=null,pinch=0,skipClick=false;
@@ -474,6 +680,11 @@ for(const evt of ['pointerup','pointercancel'])addEventListener(evt,e=>{
  else drag=null;
 });
 function zoom(by){if(by)scale=Math.min(5,Math.max(.62,scale*by));else{scale=1;panX=panY=0}draw()}
+// A tap outside even the dashed frontier should explain the adjacency rule.
+app.addEventListener('click',e=>{
+ if(slot<0||busy||guide||skipClick||!mine()||!['arena','plane'].includes(e.target.id))return;
+ explainAt('',{rule:'adjacent',text:'Touch a tile along a full edge. A gap or a corner alone doesn’t count.'});
+});
 app.addEventListener('wheel',e=>{if(!guide&&e.target.closest('#arena')){e.preventDefault();zoom(e.deltaY<0?1.13:.88)}},{passive:false});
 addEventListener('resize',()=>{if(state){draw();if(guide)light()}});
 
@@ -573,19 +784,20 @@ function lobby(code=''){
  if(location.protocol==='file:'){show('Play online','<p>Open the hosted game to play across devices. Computer and pass &amp; play work in this offline copy.</p><a href="https://cgreeff.github.io/classic-arcade/games/coil/index.html">Open online arcade ↗</a>');return}
  close();mode='lobby';banner();app.className='';state=null;busy=false;
  app.innerHTML=`<div class="lobby">
-  <div class="full stack"><h2>Online tables</h2><p>Two players · No account needed</p>
+  <div class="full stack"><h2>Online tables</h2><p>2–4 players · No account needed</p>
   ${Rooms.read('room')?'<button data-act="resumeOnline">Rejoin my last room</button>':''}<div id="error" class="error" role="alert"></div></div>
   <section class="panel stack create">
-   <h3>Create a room</h3><p class="note">You play Red. Share the invite link or a seven-character code with a friend.</p>
-   ${firstOptions()}${swapOptions()}${tileChoice('lobby')}${passInput('newpass')}
+   <h3>Create a room</h3><p class="note">You host as Red. Invite friends with a link or room code.</p>
+   <div id="setup" class="stack" data-mode="lobby">${setup('lobby')}</div>${tileChoice('lobby')}${passInput('newpass')}
    <label class="toggle"><input id="listed" type="checkbox">List in public lobby</label>
    <button data-act="create" class="primary">Create room</button>
    <p class="note">Unlisted by default. Waiting rooms expire after 15 minutes. Use a unique room password.</p>
   </section>
   <section class="panel stack join">
-   <h3>Join a friend</h3><p class="note">Both players use the host’s tile counts. Your own settings stay saved.</p>
+   <h3>Join a friend</h3><p class="note">Everyone uses the host’s rules and tiles. Your personal preferences stay saved.</p>
    <label class="field">Room code<input id="code" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="10" placeholder="ABC2345"></label>${passInput('pass')}
-   <button data-act="join" class="primary">Join as Blue</button>
+   <div class="field">Team preference for 2v2${buttons('team',['Any team','Red','Blue'],joinTeam+1)}</div>
+   <button data-act="join" class="primary">Join room</button>
    <div class="barline separate"><b>Open rooms</b>${iconButton('refresh','refresh','Refresh public rooms')}</div>
    <div id="rooms"><p class="note">Looking for tables…</p></div>
   </section></div>`;
@@ -596,18 +808,21 @@ async function refreshRooms(){
  try{
    const data=await Rooms.request('list');
    if(target!==$('rooms'))return;
-   target.innerHTML=data.rooms.filter(r=>Rooms.alphabet.test(r.code)).map(r=>`<button data-act="listed" data-code="${r.code}" data-lock="${r.locked}">${r.code} ${r.custom?`<small>Custom · ${r.total}</small>`:''} ${r.locked?ico('lock')+' Password':'Join '+ico('next')}</button>`).join('')||'<p class="note">No open tables right now. Create one or join with a code.</p>';
+   target.innerHTML=data.rooms.filter(r=>Rooms.alphabet.test(r.code)).map(r=>`<button data-act="listed" data-code="${r.code}" data-lock="${r.locked}">${r.code} <small>${formatLabels[formats.indexOf(r.rules?.format||'duel')]} · ${r.open||1} open</small> ${r.custom?`<small>Custom · ${r.total}</small>`:''} ${r.locked?ico('lock')+' Password':'Join '+ico('next')}</button>`).join('')||'<p class="note">No open tables right now. Create one or join with a code.</p>';
  }catch(e){target.textContent=e.message}
 }
 async function connect(op,el){
  if(busy)return;
  if($('error'))$('error').textContent='';
  const code=op==='read'?Rooms.read('room'):safeCode($('code')?.value);
+ if(op==='create'){
+   const problem=Coil.dealError(personalTiles,rulesForNew());if(problem){warn(problem);return}
+ }
  if(op!=='create'&&!Rooms.alphabet.test(code)){warn('Enter the seven characters from your friend.');$('code')?.focus();return}
  const text=el.textContent;
  el.disabled=true;el.textContent='Connecting…';busy=true;
  try{
-   const r=await Rooms.request(op,op==='create'?{first:chooseFirst(),swapAny:prefs.swap===1,tileCounts:personalTiles,pass:$('newpass').value,listed:$('listed').checked}:{code,pass:op==='read'?'':$('pass').value});
+   const r=await Rooms.request(op,op==='create'?{first:chooseFirst(),rules:rulesForNew(),tileCounts:personalTiles,pass:$('newpass').value,listed:$('listed').checked}:{code,team:joinTeam,pass:op==='read'?'':$('pass').value});
    if(!el.isConnected)return;
    close();cancelBot();busy=false;state=null;notice='';
    if(location.hash)history.replaceState(null,'',location.pathname+location.search);
@@ -624,35 +839,51 @@ function connectionError(e){
    if(guide){pendingRoom=null;guide.mode='home';guide.state=null}else home();
    toast(e.message);return;
  }
- notice='Connection interrupted. Retrying…';if(state&&!guide)render();warn(e.message);
+ notice=e.message.includes('reach the room')?'Connection interrupted. Retrying…':'';if(state&&!guide)render();warn(e.message);
 }
 function roomUpdate(r,changed){
  if(guide){pendingRoom=r;return}
  const old=notice;
  notice=r.ready&&r.lastSeen&&Date.now()-new Date(r.lastSeen).getTime()>65000?'Opponent may be away. The room stays open for two hours.':'';
  if(!changed){if(notice!==old&&state)render();return}
- if(!r.ready){waiting(r);return}
+ const before=mode==='waiting'?waitingState:state,change=before&&before.rules&&r.state.rules&&Object.keys(before.rules).filter(k=>before.rules[k]!==r.state.rules[k]);
+ if(change?.length){
+   const o=r.state.rules;
+   const labels={trade:tradeText(o),hand:o.hand+' tiles per rack',target:goalLabel(o),pass:o.pass?'Pass any turn':'Pass only when stuck',free:o.free?'Free start':'Center opening',bridge:o.bridge?'Bridge to claim':'Claim with heads',oneWound:o.oneWound?'One wound at a time':'Multiple wounds allowed'};
+   if(r.seat!==0)toast('Host updated the rules · '+change.map(k=>labels[k]).join(' · '));
+   if(['swap','passTurn'].includes(dialogAction))close();
+ }
+ if(!r.ready){waiting(r);if(r.seat!==0&&change?.length&&modal.open&&dialogAction==='rules')tableEditor(tableBack);return}
  const fresh=!state||mode!=='live',previous=state;
  state=r.state;mode='live';seat=r.seat;covered=false;busy=false;
  clearMove(true);
  if(fresh){banner();app.className='playing';window.scrollTo(0,0);close();if(!Rooms.read('tutorial')){lesson();return}}
  if(dialogAction==='result'&&!Coil.finish(state))close();
+ if(change?.length&&modal.open&&r.seat!==0){
+   if(dialogAction==='rules')tableEditor(tableBack);
+   if(dialogAction==='settings')settings();
+   if(dialogAction==='book')help();
+ }
  render(!fresh);
  if(!fresh&&previous.ply!==state.ply)ping(state.last?.gain?'prize':'move');
  if(Coil.finish(state))result();
 }
 function waiting(r){
- mode='waiting';banner();app.className='';
+ if(mode!=='waiting')window.scrollTo(0,0);
+ mode='waiting';seat=r.seat;waitingState=r.state;state=null;banner();app.className='';
+ const s=r.state,o=Coil.settings(s),roster=r.occupied,count=roster.filter(Boolean).length;
  app.innerHTML=`<div class="panel room stack">
- <p class="kicker">${r.listed?'Public table':'Unlisted table'}${r.locked?' · Password':''}</p>
- <h2>Invite a friend</h2>
+ <p class="kicker">${r.listed?'Public table':'Unlisted table'}${r.locked?' · Password':''} · ${formatNames[o.format]}</p>
+ <h2>${seat===0?'Invite friends':'You’re '+player(s,seat)}</h2>
  <div class="roomcode"><span id="roomcode">${r.code}</span>${iconButton('copyCode','copy','Copy code')}</div>
- <p><span class="loader"></span> Waiting for Blue to join…</p>
- <button data-act="inventory" class="tileChoice"><span>Room tiles</span><b>${countText(r.state.tileCounts||Coil.defaults)}</b>${ico('next')}</button>
+ <p><span class="loader"></span> Waiting for players · ${count} of ${roster.length}</p>
+ <div class="seats">${roster.map((inRoom,i)=>`<div class="${sideClass(Coil.side(s,i))} ${inRoom?'here':''}">${player(s,i)} <small>${seat===i?'You':i===0?'Host':inRoom?'Ready':'Open'}</small></div>`).join('')}</div>
+ ${tableButton('waiting',s)}
+ <button data-act="inventory" class="tileChoice"><span>Room tiles</span><b>${countText(s.tileCounts||Coil.defaults)}</b>${ico('next')}</button>
  <button class="primary" data-act="invite">${ico('copy')} Copy invite link</button>
  ${navigator.share?`<button data-act="share">${ico('share')} Share invite</button>`:''}
- <p class="note">Whole-rack swaps ${r.state?.swapAny?'on any turn':'only when stuck'}. Keep this screen open. ${r.locked?'Send the password separately. ':''}The game starts as soon as they join.</p>
- <button data-act="leave" class="subtle">Close room</button></div>`;
+ <p class="note">${formatNotes[o.format]} ${r.locked?'Send the password separately. ':''}The match starts when every seat fills.</p>
+ <button data-act="leave" class="subtle">${seat===0?'Close room':'Release my seat'}</button></div>`;
 }
 async function share(which){
  if(!Rooms.current)return;
@@ -673,7 +904,9 @@ function menu(){
  close();
  if(guide){exitLesson();return}
  if(mode==='live'||mode==='waiting'){
-   show('Leave table?',`<p>Return to the menu and rejoin later, or close this room for both players.</p><button data-act="home">Keep room and exit</button><button data-act="leave">Close room for both</button><button class="primary" data-act="dismiss">Stay here</button>`);return;
+   const canClose=seat===0||mode==='waiting'||Coil.seats(state)===2;
+   const release=mode==='waiting'&&seat!==0;
+   show('Leave table?',`<p>You can rejoin later from this browser.${canClose&&!release?' Closing the room ends it for everyone.':release?' Release your seat to let another player join.':' Your seat stays reserved. Only the host can close this room.'}</p><button data-act="home">Keep room and exit</button>${canClose?`<button data-act="leave">${release?'Release my seat':'Close room for everyone'}</button>`:''}<button class="primary" data-act="dismiss">Stay here</button>`);return;
  }
  home();
 }
@@ -690,6 +923,7 @@ addEventListener('hashchange',()=>{
 });
 function dismiss(){
  if(dialogAction==='counts'){finishCounts(false);return}
+ if(dialogAction==='rules'){if(!savingRules)ruleBack();return}
  const hand=dialogAction==='pass';close();if(hand)home();
 }
 document.addEventListener('change',e=>{
@@ -703,9 +937,24 @@ document.addEventListener('click',async e=>{
  const a=el.dataset.act;if(skipClick&&a==='cell')return;
  ping();if(guide)return teachClick(a,el);
  if(a==='set'){
-   const {key,val}=el.dataset;prefs[key]=Number(val);preferences();
+   const {key,val}=el.dataset;
+   if(key==='team')joinTeam=+val-1;
+   else{
+     prefs[key]=Number(val);
+     if(key==='format'){
+       if(prefs.side>=Coil.formats[format()])prefs.side=0;
+       if(prefs.first>Coil.formats[format()])prefs.first=0;
+     }
+     preferences();
+   }
    for(const b of el.parentNode.children)b.setAttribute('aria-pressed',String(b===el));
-   if(key==='level')$('difficulty').textContent=difficulty[prefs.level];
+   if(key==='level'){
+     $('difficulty').textContent=difficulty[prefs.level];
+     if(mode==='solo'){saveLocal();if(!mine()&&!Coil.finish(state))bot();render()}
+   }
+   if(key==='format'||key==='swap'){
+     updateSetup();if(dialogAction==='settings')settings();
+   }
    return;
  }
  switch(a){
@@ -724,6 +973,20 @@ document.addEventListener('click',async e=>{
    case 'share':case 'invite':case 'copyCode':share(a);break;
    case 'sync':Rooms.sync();toast('Checking the table…');break;
    case 'settings':settings();break;
+   case 'table':tableEditor(el.dataset.back);break;
+   case 'ruleBack':if(!savingRules)ruleBack();break;
+   case 'rulePick':{
+     const key=el.dataset.rule,val=el.dataset.value;
+     ruleDraft[key]=key==='trade'?val:['pass','free','bridge','oneWound'].includes(key)?val==='true':Number(val);
+     refreshRules();break;
+   }
+   case 'preset':{
+     const later=el.dataset.kind==='later',format=ruleDraft.format;
+     ruleDraft={...Coil.standard,format,...(later?{hand:8,trade:'four',pass:true,free:true}:{})};
+     refreshRules();break;
+   }
+   case 'applyRules':await applyRules();break;
+   case 'why':help(invalid?.rule);break;
    case 'counts':editCounts(el.dataset.back);break;
    case 'category':draft.group=el.dataset.group;drawCountRows();break;
    case 'changeCount':{
@@ -737,10 +1000,16 @@ document.addEventListener('click',async e=>{
    case 'tileKey':tileKey();break;
    case 'inventory':inventory();break;
    case 'compare':compare();break;
-   case 'swap':
-     show('Swap your rack?',`<p>Trade all ${state.racks[state.turn].length} tiles for a fresh rack. This uses your turn.</p><button class="primary" data-act="dismiss">Keep my tiles</button><button data-act="confirmSwap">Swap and end turn</button>`);
-     break;
-   case 'confirmSwap':close();commit(normalMoves.find(m=>m.action==='Exchange'));break;
+   case 'swap':swapDialog();break;
+   case 'mark':markSwap(el);break;
+   case 'pass':passTurn();break;
+   case 'confirmPass':close();commit(normalMoves.find(m=>m.action==='Pass'));break;
+   case 'confirmSwap':{
+     const m=normalMoves.find(m=>m.action==='Exchange');
+     if(!m)return close();
+     const chosen=Coil.chooseSwap(m,swapSlots,state.racks[Coil.side(state)].length);
+     close();commit(chosen);break;
+   }
    case 'tutorial':lesson();break;
    case 'menu':menu();break;
    case 'home':home();break;
@@ -750,7 +1019,7 @@ document.addEventListener('click',async e=>{
    case 'rotate':rotate();break;
    case 'cell':cell(el.dataset.pos);break;
    case 'place':commit(selection);break;
-   case 'stuck':commit(normalMoves.find(m=>m.action===el.dataset.type));break;
+   case 'stuck':if(el.dataset.type==='Exchange')swapDialog();else passTurn();break;
    case 'reveal':close();covered=false;render();break;
    case 'undo':undo();break;
    case 'in':zoom(1.32);break;
@@ -759,7 +1028,7 @@ document.addEventListener('click',async e=>{
    case 'results':result();break;
    case 'rematch':
      if(mode==='live'){el.disabled=true;try{await Rooms.act('rematch')}catch(e){el.disabled=false;connectionError(e)}}
-     else begin(mode,1-state.first,!!state.swapAny,state.tileCounts||Coil.defaults);
+     else begin(mode,(state.first+1)%Coil.seats(state),Coil.settings(state),state.tileCounts||Coil.defaults,seat);
      break;
  }
 });
@@ -775,7 +1044,7 @@ function keypress(key){
  if(modal.open||!state)return;
  if(key==='Enter'&&selection)commit(selection);
  if(key==='r'||key==='R')rotate();
- if(/^[1-7]$/.test(key))document.querySelector('[data-slot="'+(Number(key)-1)+'"]')?.click();
+ if(/^[1-8]$/.test(key))document.querySelector('[data-slot="'+(Number(key)-1)+'"]')?.click();
 }
 addEventListener('keydown',e=>{
  if(/INPUT|SELECT/.test(e.target.tagName)||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -813,8 +1082,10 @@ function pads(){
    const now=mappedButtons(p);
    const prev=padLast[j]||now;padLast[j]=now;
    const press=i=>now[i]&&!prev[i];
-   if(mode==='local'&&!guide&&[...list].filter(Boolean).length>1&&[...list].filter(Boolean).indexOf(p)!==state.turn)return;
-   if(press(1))keypress('Escape');
+   if(mode==='local'&&!guide&&[...list].filter(Boolean).length>1&&[...list].filter(Boolean).indexOf(p)!==state.turn%[...list].filter(Boolean).length)return;
+   if(dialogAction==='rules'&&(press(4)||press(5)))modal.querySelector('.ruleScroll').scrollBy(0,press(4)?-170:170);
+   else if(dialogAction==='book'&&(press(12)||press(13)))modal.querySelector('.bookScroll').scrollBy(0,press(12)?-125:125);
+   else if(press(1))keypress('Escape');
    else if(press(9)){if(modal.open)dismiss();else if(!guide)settings()}
    else if((press(8)||(now[4]&&now[5]&&(press(4)||press(5))))&&!guide&&!modal.open)help();
    else if(press(11)&&state&&!guide&&!modal.open)zoom(0);
@@ -854,6 +1125,9 @@ if(Rooms.alphabet.test(invite))lobby(invite);else{
  if(params.get('view')==='counts')editCounts();
  else if(params.get('view')==='tiles')inventory();
  else if(params.get('view')==='rules')compare();
- else if(params.get('players')==='2')startOptions('local');
+ else if(params.get('view')==='table')tableEditor('');
+ else if(params.get('view')==='book')help();
+ else if(params.get('view')==='online')lobby();
+ else if(params.get('players')==='2'){prefs.format=0;prefs.side=Math.min(1,prefs.side);prefs.first=Math.min(2,prefs.first);startOptions('local')}
 }
 if(navigator.getGamepads)requestAnimationFrame(pads);

@@ -19,12 +19,12 @@ const Rooms=(()=>{
    let data;
    try{
      const res=await fetch('https://'+project+'/functions/v1/coil',{method:'POST',headers:{apikey,'content-type':'application/json'},
-         body:JSON.stringify({...args,op,clientSet:3,token:credential()}),signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer',keepalive:op==='leave'});
+         body:JSON.stringify({...args,op,clientSet:4,token:credential()}),signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer',keepalive:op==='leave'});
      if(!res.ok)throw Error();
      data=await res.json();
    }catch{throw Error('Couldn’t reach the room service. Check your connection and retry.')}
    finally{clearTimeout(timer)}
-   if(data.error)throw Object.assign(Error(data.error),{closed:!!data.closed});
+   if(data.error)throw Object.assign(Error(data.error),{closed:!!data.closed,rule:data.rule});
    return data;
  }
  function stop(){
@@ -84,10 +84,12 @@ const Rooms=(()=>{
  async function act(op,move){
    if(!session)return;
    const {rev,code}=session;
-   const data=await request(op,{code,rev,move});
+   const data=await request(op,{code,rev,...(op==='rules'?{rules:move}:{move})});
    if(!session||session.code!==code)return;
    update(data);notify();
    if(data.rev===rev)sync();
+   if(op==='rules'&&!Object.keys(move).every(k=>data.state.rules?.[k]===move[k]))throw Error('The table changed. Review your settings and apply again.');
+   return data;
  }
  async function leave(){
    if(!session)return;

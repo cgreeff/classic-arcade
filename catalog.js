@@ -1,7 +1,7 @@
 const GAMES = [
   {
-    id: "coil", title: "Snakes of Wrath", genre: "1–2 players · Local & online", art: ["coil", "coil-table"],
-    description: "Build and steal snakes in a race to 13. Try the tutorial, face four computer levels or invite a friend to a private table.",
+    id: "coil", title: "Snakes of Wrath", genre: "1–4 players · Local & online", art: ["coil", "coil-table"],
+    description: "Build and steal snakes in a duel, 2v2 or free-for-all. Play against the computer or bring friends and set your own table rules.",
     play: "games/coil/index.html", download: "downloads/coil.zip"
   },
   {

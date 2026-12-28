@@ -1,7 +1,7 @@
 // Ceramic tiles with separate, direction-specific head and body connectors.
 // Each edge is matched to its neighbor in the rules engine.
 const Art=(()=>{
-  const colors=['#ca3324','#174a98'];
+  const colors=['#ca3324','#174a98','#007653','#8434a6','#606573'];
   const ink='#181924',milk='#fffaea';
   const flows={
    10:'M-2 50 C30 50 28 19 56 34 S90 80 116 60 Q131 47 152 50',
