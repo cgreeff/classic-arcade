@@ -524,7 +524,13 @@ function menu(){
 
 addEventListener('hashchange',()=>{
  const link=safeCode(location.hash.match(/^#room=([a-z0-9]+)$/i)?.[1]);
- if((mode==='home'||mode==='lobby')&&Rooms.alphabet.test(link))lobby(link);
+ if(!Rooms.alphabet.test(link)||guide)return;
+ if(mode==='home')lobby(link);
+ else if(mode==='lobby'&&$('code')){
+   // Keep the current directory request when a new invite only changes the URL fragment.
+   $('code').value=link;$('pass').value='';$('error').textContent='';
+   $('code').scrollIntoView({block:'nearest'});
+ }
 });
 function dismiss(){
  const hand=dialogAction==='pass';close();if(hand)home();
