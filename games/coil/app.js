@@ -49,10 +49,11 @@ function ping(type='click'){
 }
 function show(title,html,action=''){
  dialogAction=action;
+ modal.classList.toggle('countEditor',action==='counts');
  modal.innerHTML=`<div class="title"><h2 id="modal-title">${title}</h2>${iconButton('dismiss','close','Close')}</div><div class="stack">${html}</div>`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;
 }
-function close(){modal.close();dialogAction=''}
+function close(){modal.close();modal.classList.remove('countEditor');dialogAction='';draft=null}
 function warn(msg){
  const el=modal.open?modal.querySelector('.error'):$('error');
  if(el)el.textContent=msg;else if(modal.open){const p=document.createElement('p');p.className='error';p.textContent=msg;modal.append(p)}else toast(msg);
@@ -84,33 +85,136 @@ function startOptions(which){
  show(cpu?'Play computer':'Pass & play',`
    ${cpu?`<div class="field">Difficulty${buttons('level',levels,prefs.level)}<p class="note" id="difficulty">${difficulty[prefs.level]}</p></div>
    <div class="field">Your color${buttons('side',colors,prefs.side)}</div>`:'<p>Share one screen. We’ll cover each rack between turns. Pass the device before revealing your tiles.</p>'}
-   ${firstOptions()}${swapOptions()}
+   ${firstOptions()}${swapOptions()}${tileChoice(which)}
    ${saved?'<p class="note">Starting a match replaces your saved local game.</p>':''}
    <button class="primary" data-act="begin" data-mode="${which}">${ico('play')} Start match</button>`);
 }
 function settings(){
  show('Settings',`${check('sound','Tile sounds')}${check('motion','Animations')}${check('haptics','Vibrate on supported devices')}${check('hints','Highlight legal spaces')}
+ ${tileChoice('settings')}
+ ${currentDeal()?'<p class="note">Your tile counts apply to future games. View the inventory below for this table.</p>':''}
  <button data-act="tutorial">${ico('play')} Play tutorial</button>
  <button data-act="help">${ico('help')} Rules &amp; controls</button>
- <button data-act="inventory">90-tile inventory</button><p class="note">Snakes of Wrath by Young Jerks. Unofficial fan adaptation of the 2023 booklet. The 90-tile mix is estimated because the booklet omits individual counts.</p>`);
+ <button data-act="inventory">${currentDeal()?'Match inventory':'Tile inventory'}</button><p class="note">Snakes of Wrath by Young Jerks. Unofficial fan adaptation of the 2023 booklet. The default 90-tile mix is estimated because the booklet omits individual counts.</p>`);
 }
+// Settings are personal. Only a new deal takes a snapshot of these counts.
+const groups=[['b','Bodies'],['a','Armor'],['i','Injuries'],['h','Heads'],['c','Mixed'],['t','Special']];
+const shape={10:'Across',5:'Vertical',3:'Up + right',6:'Down + right',7:'Right fork',11:'Top fork',15:'Four ways'};
+function caption(id){
+ const {b,h}=Coil.face(id);
+ return ({c1:'Lower bend',c2:'Upper bend',c3:'One head',c4:'Two heads',t:'Todd',start:'Starter'})[id]||shape[b||h];
+}
+function storedTiles(){
+ const counts=data('tileCounts',null);
+ return Coil.checkCounts(counts).error?Coil.defaults:counts;
+}
+let personalTiles=storedTiles(),draft=null;
+const currentDeal=()=>mode==='waiting'?Rooms.current?.state:state;
+function countText(counts){
+ const {total,custom}=Coil.checkCounts(counts);
+ return (custom?'Custom':'Default')+' · '+total+' tiles';
+}
+function tileChoice(back){
+ return `<button class="tileChoice" data-act="counts" data-back="${back}"><span>Tile counts</span><b data-personal>${countText(personalTiles)}</b>${ico('next')}</button>`;
+}
+function refreshTileChoice(){
+ for(const el of document.querySelectorAll('[data-personal]'))el.textContent=countText(personalTiles);
+}
+addEventListener('storage',event=>{
+ if(event.key==='cc.tileCounts'||event.key===null){personalTiles=storedTiles();refreshTileChoice()}
+});
+function editCounts(back=''){
+ draft={counts:{...personalTiles},back,group:'b'};
+ const info=currentDeal()?'For future games only. This match and its rematches keep their tiles.':
+   back==='lobby'?'Everyone in your new room will play with these counts.':'For games you start or host. One starter stays in the center.';
+ show('Tile counts',`<div class="countInfo">
+   <div class="countSum" aria-live="polite"><b id="countTotal"></b><span id="countBadge"></span></div>
+   <p class="note">${info}</p></div>
+   <div class="countTabs" role="group" aria-label="Tile category">${groups.map(([tag,name])=>`<button data-act="category" data-group="${tag}" aria-pressed="${tag==='b'}">${name}<b></b></button>`).join('')}</div>
+   <div class="countRows" id="countRows" role="group" aria-label="Tile quantities"></div>
+   <div class="countFoot"><p id="countError" role="status"></p><div>
+   <button data-act="resetCounts">Restore defaults</button><button class="primary" data-act="saveCounts">Save counts</button>
+   </div></div>`,'counts');
+ drawCountRows();
+}
+function drawCountRows(){
+ const tag=draft.group,name=groups.find(([g])=>g===tag)[1];
+ const ids=Object.keys(Coil.defaults).filter(id=>id[0]===tag);
+ for(const el of modal.querySelectorAll('[data-group]'))el.setAttribute('aria-pressed',String(el.dataset.group===tag));
+ const rows=$('countRows');
+ rows.innerHTML=ids.map(id=>{
+   const label=name+' · '+caption(id),n=draft.counts[id];
+   return `<div class="countRow" data-row="${id}">
+     ${Art.face(id,0,tag==='i'?1:0)}
+     <label for="qty-${id}">${caption(id)}<small>Default ${Coil.defaults[id]}</small></label>
+     <div class="stepper">
+     <button data-act="changeCount" data-id="${id}" data-add="-1" aria-label="Decrease ${label}">−</button>
+     <input id="qty-${id}" data-count="${id}" aria-describedby="countError" aria-label="${label}" type="text" inputmode="numeric" autocomplete="off" value="${n??''}">
+     <button data-act="changeCount" data-id="${id}" data-add="1" aria-label="Increase ${label}">+</button>
+     </div></div>`;
+ }).join('')+(tag==='t'?`<div class="countRow fixed">${Art.face('start',0,0)}<p>Starter<small>Required at the center</small></p><b>1 fixed</b></div>`:'');
+ rows.scrollTop=0;updateCounts();
+}
+function updateCounts(){
+ const counts=draft.counts,{total,custom,error}=Coil.checkCounts(counts);
+ $('countTotal').textContent=total==null?'Check quantities':total+' tiles';
+ $('countBadge').textContent=total==null?'':(custom?'Custom':'Default')+' · '+(total-1)+' to draw';
+ for(const el of modal.querySelectorAll('[data-group]')){
+   const tag=el.dataset.group,ids=Object.keys(counts).filter(id=>id[0]===tag);
+   el.querySelector('b').textContent=ids.some(id=>counts[id]===null)?'!':ids.reduce((n,id)=>n+counts[id],tag==='t'?1:0);
+ }
+ for(const row of modal.querySelectorAll('[data-row]')){
+   const id=row.dataset.row,n=counts[id];
+   row.classList.toggle('changed',n!==Coil.defaults[id]);
+   row.querySelector('input').setAttribute('aria-invalid',String(n===null));
+   row.querySelector('[data-add="-1"]').disabled=n===0;
+   row.querySelector('[data-add="1"]').disabled=n===Coil.maxTiles-1;
+ }
+ const note=$('countError');
+ note.classList.toggle('invalid',!!error);
+ note.textContent=error||'15–'+Coil.maxTiles+' tiles including 1 starter. Set a count to 0 to omit it.';
+ modal.querySelector('[data-act="saveCounts"]').disabled=!!error;
+}
+function finishCounts(save){
+ if(!draft)return;
+ const {counts,back}=draft;
+ if(save){
+   const check=Coil.checkCounts(counts);if(check.error)return;
+   personalTiles=check.custom?{...counts}:Coil.defaults;
+   const json=check.custom?JSON.stringify(personalTiles):null;
+   Rooms.save('tileCounts',json);refreshTileChoice();
+   toast(Rooms.read('tileCounts')===json?'Saved for new games · '+check.total+' tiles':'Saved for this tab. Browser storage unavailable.');
+ }
+ draft=null;
+ if(back==='settings')settings();
+ else if(back==='solo'||back==='local')startOptions(back);
+ else if(back==='inventory')inventory();
+ else close();
+}
+modal.addEventListener('input',e=>{
+ const id=e.target.dataset.count;
+ if(dialogAction!=='counts'||!id)return;
+ const v=e.target.value.trim(),n=Number(v);
+ draft.counts[id]=/^[0-9]+$/.test(v)&&n<Coil.maxTiles?n:null;
+ updateCounts();
+});
+modal.addEventListener('focusin',e=>{if(e.target.dataset.count)e.target.select()});
 function inventory(){
- const deck=Coil.deck(state),old=state&&!state.setVersion;
+ const match=currentDeal(),counts=match?.tileCounts||personalTiles;
+ const deck=match?Coil.deck(match):Coil.deck({tileCounts:counts}),old=match&&!match.setVersion;
+ const custom=Coil.checkCounts(match&&!match.tileCounts?Coil.defaults:counts).custom;
  const groups=[['b','Bodies'],['a','Armored bodies'],['i','Injuries'],['h','Heads'],['c','Bodies with heads'],['st','Starter & Todd']];
  const count=id=>deck.filter(t=>t===id).length;
- const shape={10:'Across',5:'Vertical',3:'Up + right',6:'Down + right',7:'Right fork',11:'Top fork',15:'Four ways'};
- function caption(id){
-   const {b,h}=Coil.face(id);
-   return ({c1:'Lower bend',c2:'Upper bend',c3:'One head',c4:'Two heads',t:'Todd',start:'Starter'})[id]||shape[b||h];
- }
  const sections=groups.map(([tags,name])=>{
    const ids=[...new Set(deck.filter(id=>tags.includes(id[0])))];
+   if(!ids.length)return '';
    return `<section class="tileGroup"><h3>${name} <b>${ids.reduce((n,id)=>n+count(id),0)}</b></h3>
      <div>${ids.map(id=>`<figure data-shape="${id}">${Art.face(id,0,id[0]==='i'?1:0)}
       <figcaption>${caption(id)} <b>×${count(id)}</b></figcaption></figure>`).join('')}</div></section>`;
  }).join('');
  show('Tile inventory',`<div class="tileIntro"><b>${deck.length} tiles · 1 starter + ${deck.length-1} to draw</b>
- <p class="note">${old?'This match uses the previous deal. Start a new match for the revised set.':'These are the arcade counts. The physical set has 90 tiles. Individual quantities are estimates based on the booklet and photos.'}</p></div>
+ <p class="note">${old?'This match uses the previous deal.':custom?match?'This table uses custom counts. Both players share the same set.':'These are your saved counts for new games and rooms you host.':'Default set. Individual quantities are estimates based on the booklet and photos.'}</p></div>
+ ${match?'':'<button data-act="counts" data-back="inventory">Edit tile counts</button>'}
  ${sections}
  <p class="note">Each picture shows one shape. The two colors are opposite faces. Turn a tile halfway around to reverse it.</p>
  <button data-act="compare">What differs from the box?</button>
@@ -120,8 +224,9 @@ function compare(){
  show('Table rules',`<div class="stack help">
  <p><strong>Which box?</strong> This edition follows the 2023 Weast Coast booklet. Both players start from the center, keep seven tiles and race to 13. The later Op version uses eight, allows passing by choice and swaps four at a time.</p>
  <p><strong>Tile mix.</strong> One starter is confirmed. The other 89 slots are a reconstruction. The booklet has no breakdown by shape. Draw odds can differ, including how often you can repair a wound.</p>
+ <p><strong>Custom sets.</strong> Open Settings and choose Tile counts. Change any drawable shape, then save. The host’s counts apply to everyone in the room, including rematches. A set needs one starter, two or more healthy bodies and 15 to ${Coil.maxTiles} tiles in all. With fewer than 22 tiles there isn’t enough for a full swap, so each player gets at least one opening body.</p>
  <p><strong>What the photos show.</strong> In a single game photo, three four-way bodies appear together. A second shot shows two four-head pieces alongside the starter. A product photo shows a straight body with two independent heads. These examples give us lower bounds.</p>
- <p><strong>Estimates.</strong> The arcade deals three four-way bodies, two four-head pieces, two straight bodies with two heads and one Todd. The armored and injured top forks are inferred. The earlier two-head corners and single-head straight body were unconfirmed and are out of the new bag.</p>
+ <p><strong>Estimates.</strong> The default set deals three four-way bodies, two four-head pieces, two straight bodies with two heads and one Todd. The armored and injured top forks are inferred. The two-head corners and single-head straight body are unconfirmed. They start at zero copies, and you can enable them in Tile counts.</p>
  <p><strong>Rack swaps.</strong> The booklet offers a pass or a complete swap when stuck. “Any turn” also allows a swap with moves available, following the publisher’s clarification. A swap spends the turn. We draw the whole rack before returning the old pieces, so the bag must have enough left.</p>
  <p><strong>Strays and heads.</strong> A loose body needs a head played directly onto it before it can grow. A head and the body printed beside it work independently. Two heads can’t face each other across a seam. Rotations are half turns only.</p>
  <p><strong>Injuries.</strong> We treat sealed paths as safe from further attacks, even while waiting for a final repair. Separate exposed bodies on an open snake can each be injured once. A matching armored body can heal a wound.</p>
@@ -132,7 +237,7 @@ function compare(){
  <a class="subtle" href="https://www.meeplemountain.com/reviews/snakes-of-wrath/" target="_blank" rel="noopener noreferrer">Photos of the four-way tiles ↗</a>
  <a class="subtle" href="https://www.dropbox.com/scl/fi/4e5cz4l56pg0kpa3op8vp/SoW_Rules_041423.pdf?dl=0&amp;rlkey=9pgikic971wd1aa052uzflw17" target="_blank" rel="noopener noreferrer">Original seven-tile booklet ↗</a>
  <a class="subtle" href="https://cdn.shopify.com/s/files/1/0611/3958/3198/files/SnakesOfWrath_2025_RuleBook_pages-1.pdf?v=1785959290" target="_blank" rel="noopener noreferrer">The Op’s eight-tile rules ↗</a></div>
- <button data-act="inventory">See all 90 tiles</button>`);
+ <button data-act="inventory">View tile inventory</button>`);
 }
 function tileKey(){
  const types=[
@@ -148,14 +253,14 @@ function tileKey(){
    ['h15','Four heads','Four independent heads. This piece can be drawn and has no starter markings.'],
    ['t','Todd','Play along a blank edge without cutting off a path. Worth one point immediately.']
  ];
- show('Tile guide',`<button data-act="inventory">See all 90 tiles</button><div class="guideList">${types.map(([id,title,text],i)=>`<div><div>${Art.face(id,0,i===4||i===5?1:0,i===5)}</div><p><b>${title}</b> ${text}</p></div>`).join('')}</div>
+ show('Tile guide',`<button data-act="inventory">View tile inventory</button><div class="guideList">${types.map(([id,title,text],i)=>`<div><div>${Art.face(id,0,i===4||i===5?1:0,i===5)}</div><p><b>${title}</b> ${text}</p></div>`).join('')}</div>
  <p class="note">A gold dot marks a scored body. Tap any body on the table to inspect that snake.</p>
  <button data-act="help">How to play</button>`);
 }
 function help(){
  show('How to play',`<button class="primary" data-act="tutorial">${ico('play')} Try the guided tutorial</button>
  <button data-act="tileKey">See illustrated tile guide</button>
- <button data-act="inventory">90-tile inventory</button>
+ <button data-act="inventory">${currentDeal()?'Match inventory':'Tile inventory'}</button>
  <div class="stack help">
  <p><strong>First to 13.</strong> Each player has a rack of seven. Choose a tile, tap a lit space and confirm. We draw a replacement for you. Tiles stay horizontal. Turn a piece 180° to switch ends.</p>
  <p><strong>Build.</strong> Both opening moves grow from the center. Start at a black head or extend your color. Every touching edge must match. Heads on a shared tile are independent.</p>
@@ -174,9 +279,9 @@ function clearMove(fit=false){
  preview='';selection=null;slot=-1;orient=0;message='';
  if(fit){panX=panY=0;scale=1}
 }
-function begin(which,first=chooseFirst(),swapAny=prefs.swap===1){
+function begin(which,first=chooseFirst(),swapAny=prefs.swap===1,counts=personalTiles){
  close();cancelBot();mode=which;seat=mode==='solo'?prefs.side:0;
- state=Coil.start(first,Math.random,swapAny);log=[];covered=mode==='local';busy=false;notice='';clearMove(true);
+ state=Coil.start(first,Math.random,swapAny,counts);log=[];covered=mode==='local';busy=false;notice='';clearMove(true);
  saveLocal();if(!Rooms.read('tutorial'))lesson();else enter();
 }
 function saveLocal(){
@@ -214,7 +319,7 @@ function bot(){
  cpuTimer=setTimeout(()=>{
    if(location.protocol==='file:'||!window.Worker){go(think(visible,level));return}
    try{
-     worker=new Worker('bot.js?v=3');worker.onmessage=e=>go(e.data);
+     worker=new Worker('bot.js?v=4');worker.onmessage=e=>go(e.data);
      worker.onerror=()=>go(think(visible,level));worker.postMessage({state:visible,level});
    }catch{go(think(visible,level))}
  },prefs.motion?670:250);
@@ -472,13 +577,13 @@ function lobby(code=''){
   ${Rooms.read('room')?'<button data-act="resumeOnline">Rejoin my last room</button>':''}<div id="error" class="error" role="alert"></div></div>
   <section class="panel stack create">
    <h3>Create a room</h3><p class="note">You play Red. Share the invite link or a seven-character code with a friend.</p>
-   ${firstOptions()}${swapOptions()}${passInput('newpass')}
+   ${firstOptions()}${swapOptions()}${tileChoice('lobby')}${passInput('newpass')}
    <label class="toggle"><input id="listed" type="checkbox">List in public lobby</label>
    <button data-act="create" class="primary">Create room</button>
    <p class="note">Unlisted by default. Waiting rooms expire after 15 minutes. Use a unique room password.</p>
   </section>
   <section class="panel stack join">
-   <h3>Join a friend</h3>
+   <h3>Join a friend</h3><p class="note">Both players use the host’s tile counts. Your own settings stay saved.</p>
    <label class="field">Room code<input id="code" autocomplete="off" spellcheck="false" autocapitalize="characters" maxlength="10" placeholder="ABC2345"></label>${passInput('pass')}
    <button data-act="join" class="primary">Join as Blue</button>
    <div class="barline separate"><b>Open rooms</b>${iconButton('refresh','refresh','Refresh public rooms')}</div>
@@ -491,7 +596,7 @@ async function refreshRooms(){
  try{
    const data=await Rooms.request('list');
    if(target!==$('rooms'))return;
-   target.innerHTML=data.rooms.filter(r=>Rooms.alphabet.test(r.code)).map(r=>`<button data-act="listed" data-code="${r.code}" data-lock="${r.locked}">${r.code} ${r.locked?ico('lock')+' Password':'Join '+ico('next')}</button>`).join('')||'<p class="note">No open tables right now. Create one or join with a code.</p>';
+   target.innerHTML=data.rooms.filter(r=>Rooms.alphabet.test(r.code)).map(r=>`<button data-act="listed" data-code="${r.code}" data-lock="${r.locked}">${r.code} ${r.custom?`<small>Custom · ${r.total}</small>`:''} ${r.locked?ico('lock')+' Password':'Join '+ico('next')}</button>`).join('')||'<p class="note">No open tables right now. Create one or join with a code.</p>';
  }catch(e){target.textContent=e.message}
 }
 async function connect(op,el){
@@ -502,7 +607,7 @@ async function connect(op,el){
  const text=el.textContent;
  el.disabled=true;el.textContent='Connecting…';busy=true;
  try{
-   const r=await Rooms.request(op,op==='create'?{first:chooseFirst(),swapAny:prefs.swap===1,pass:$('newpass').value,listed:$('listed').checked}:{code,pass:op==='read'?'':$('pass').value});
+   const r=await Rooms.request(op,op==='create'?{first:chooseFirst(),swapAny:prefs.swap===1,tileCounts:personalTiles,pass:$('newpass').value,listed:$('listed').checked}:{code,pass:op==='read'?'':$('pass').value});
    if(!el.isConnected)return;
    close();cancelBot();busy=false;state=null;notice='';
    if(location.hash)history.replaceState(null,'',location.pathname+location.search);
@@ -543,6 +648,7 @@ function waiting(r){
  <h2>Invite a friend</h2>
  <div class="roomcode"><span id="roomcode">${r.code}</span>${iconButton('copyCode','copy','Copy code')}</div>
  <p><span class="loader"></span> Waiting for Blue to join…</p>
+ <button data-act="inventory" class="tileChoice"><span>Room tiles</span><b>${countText(r.state.tileCounts||Coil.defaults)}</b>${ico('next')}</button>
  <button class="primary" data-act="invite">${ico('copy')} Copy invite link</button>
  ${navigator.share?`<button data-act="share">${ico('share')} Share invite</button>`:''}
  <p class="note">Whole-rack swaps ${r.state?.swapAny?'on any turn':'only when stuck'}. Keep this screen open. ${r.locked?'Send the password separately. ':''}The game starts as soon as they join.</p>
@@ -583,6 +689,7 @@ addEventListener('hashchange',()=>{
  }
 });
 function dismiss(){
+ if(dialogAction==='counts'){finishCounts(false);return}
  const hand=dialogAction==='pass';close();if(hand)home();
 }
 document.addEventListener('change',e=>{
@@ -617,6 +724,15 @@ document.addEventListener('click',async e=>{
    case 'share':case 'invite':case 'copyCode':share(a);break;
    case 'sync':Rooms.sync();toast('Checking the table…');break;
    case 'settings':settings();break;
+   case 'counts':editCounts(el.dataset.back);break;
+   case 'category':draft.group=el.dataset.group;drawCountRows();break;
+   case 'changeCount':{
+     const id=el.dataset.id;
+     const n=Math.max(0,Math.min(Coil.maxTiles-1,(draft.counts[id]??0)+Number(el.dataset.add)));
+     draft.counts[id]=n;$('qty-'+id).value=n;updateCounts();break;
+   }
+   case 'resetCounts':draft.counts={...Coil.defaults};drawCountRows();break;
+   case 'saveCounts':finishCounts(true);break;
    case 'help':help();break;
    case 'tileKey':tileKey();break;
    case 'inventory':inventory();break;
@@ -643,7 +759,7 @@ document.addEventListener('click',async e=>{
    case 'results':result();break;
    case 'rematch':
      if(mode==='live'){el.disabled=true;try{await Rooms.act('rematch')}catch(e){el.disabled=false;connectionError(e)}}
-     else begin(mode,1-state.first,!!state.swapAny);
+     else begin(mode,1-state.first,!!state.swapAny,state.tileCounts||Coil.defaults);
      break;
  }
 });
@@ -702,6 +818,11 @@ function pads(){
    else if(press(9)){if(modal.open)dismiss();else if(!guide)settings()}
    else if((press(8)||(now[4]&&now[5]&&(press(4)||press(5))))&&!guide&&!modal.open)help();
    else if(press(11)&&state&&!guide&&!modal.open)zoom(0);
+   else if(dialogAction==='counts'&&(press(4)||press(5))){
+     const at=groups.findIndex(([key])=>key===draft.group);
+     draft.group=groups[(at+(press(5)?1:groups.length-1))%groups.length][0];drawCountRows();
+     padEl=modal.querySelector('[data-group][aria-pressed="true"]');padEl.focus();
+   }
    else if(guide){
      if(press(0))keypress('Enter');
      if(press(14)||press(15))keypress(press(14)?'ArrowLeft':'ArrowRight');
@@ -716,7 +837,7 @@ function pads(){
      let i=els.indexOf(padEl);
      if(press(0)){if(i>=0){padEl.click();return}}
      if(i<0){
-       const priority=modal.open?'.primary':state&&selection?'[data-act="place"]':state&&slot>=0?'.cell':state?'.piece,[data-act="stuck"],[data-act="results"]':'.primary';
+       const priority=dialogAction==='counts'?'[data-group][aria-pressed="true"]':modal.open?'.primary':state&&selection?'[data-act="place"]':state&&slot>=0?'.cell':state?'.piece,[data-act="stuck"],[data-act="results"]':'.primary';
        i=Math.max(0,els.findIndex(x=>x.matches(priority)));
      }
      else i=(i+(press(12)||press(14)?-1:1)+els.length)%els.length;
@@ -730,7 +851,8 @@ preferences();const invite=safeCode(location.hash.match(/^#room=([a-z0-9]+)$/i)?
 if(Rooms.alphabet.test(invite))lobby(invite);else{
  home();
  const params=new URLSearchParams(location.search);
- if(params.get('view')==='tiles')inventory();
+ if(params.get('view')==='counts')editCounts();
+ else if(params.get('view')==='tiles')inventory();
  else if(params.get('view')==='rules')compare();
  else if(params.get('players')==='2')startOptions('local');
 }

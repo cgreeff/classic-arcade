@@ -2,9 +2,11 @@
 function think(s,level){
   const {moves,inspect,deck,lay}=Coil;
   const meta=inspect(s.board),actions=moves(s,s.racks[s.turn],meta),list=actions.filter(m=>m.k);
-  if(!list.length)return actions.at(-1);
+  // A custom set may leave only unplayable pieces. Don't trade forever
+  // after the other seat has passed and no placement is possible.
+  if(!list.length)return s.passes||s.last?.action==='Exchange'?actions[0]:actions.at(-1);
   const exchange=actions.find(m=>m.action==='Exchange');
-  if(exchange&&list.every(m=>m.action==='Rogue')&&s.last?.action!=='Exchange')return exchange;
+  if(exchange&&!s.passes&&list.every(m=>m.action==='Rogue')&&s.last?.action!=='Exchange')return exchange;
   const p=s.turn,rnd=Math.random;
   if(level===0&&rnd()<.55)return list[Math.floor(rnd()*list.length)];
   const rank=(m,side)=>{
@@ -49,7 +51,7 @@ function think(s,level){
   return search.sort((a,b)=>b.v-a.v)[0].m;
 }
 if(typeof importScripts==='function'){
-  importScripts('rules.js?v=3');
+  importScripts('rules.js?v=4');
   onmessage=e=>postMessage(think(e.data.state,e.data.level));
 }
 if(typeof module!=='undefined')module.exports=think;

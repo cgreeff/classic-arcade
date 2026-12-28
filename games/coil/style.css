@@ -271,3 +271,84 @@ h1{font-size:clamp(34px,4.42vw,70px)}
  .tileIntro>b{font-size:14px}
 }
 @media(max-width:355px){.tileGroup>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* One inventory per table. Keep the totals and Save action in view while editing. */
+.tileChoice{justify-content:space-between;padding:10px 13px;background:#0c2732;border-color:#437171;gap:8px;text-align:left}
+.tileChoice b,#rooms small{margin-left:auto;font-size:14px;font-weight:680;color:var(--mint)}
+.tileChoice .ico{width:17px;height:17px;color:var(--soft);flex:none}
+#rooms small{font-size:12px}
+#modal.countEditor[open]{display:flex;flex-direction:column;width:min(96vw,540px);height:min(94vh,855px);height:min(94dvh,855px);max-height:96vh;max-height:96dvh;padding:21px 24px 24px;overflow:hidden}
+.countEditor .title{margin-bottom:8px}
+.countEditor .stack{grid-template-rows:auto auto minmax(0,1fr) auto;min-height:0;flex:1;gap:12px}
+.countInfo{display:grid;gap:5px}
+.countSum{display:flex;gap:7px;align-items:center;justify-content:space-between;color:var(--mint)}
+.countSum b{font-size:22px;letter-spacing:-.03em;line-height:1.15}
+.countSum span{font-size:14px;font-weight:650}
+.countInfo p{line-height:1.3}
+.countTabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.countTabs button{min-width:0;min-height:40px;justify-content:space-between;font-size:14px;padding:7px 11px;gap:4px;background:#0b2231;border-radius:10px}
+.countTabs b{font-size:13px;color:var(--soft);font-weight:600}
+.countTabs button[aria-pressed="true"]{border-color:var(--mint);background:#115651;color:#dafff1;box-shadow:inset 0 0 0 1px #6df0c85c}
+.countTabs button[aria-pressed="true"] b{color:var(--mint)}
+.countRows{overflow:auto;overscroll-behavior:contain;scroll-padding-block:4px;scrollbar-width:thin;scrollbar-color:#50908c #102839;min-height:0;border-block:1px solid var(--line);margin:0 -4px;padding:0 4px}
+.countRow{display:grid;align-items:center;gap:14px;grid-template-columns:75px 1fr auto;min-height:69px;padding:7px 2px}
+.countRow+.countRow{border-top:1px solid #d7e6db19}
+.countRow>svg{width:100%;display:block;filter:drop-shadow(0 2px 0 #977445)}
+.countRow label,.countRow.fixed p{font-weight:700;font-size:16px;line-height:1.2}
+.countRow small{display:block;margin-top:4px;color:var(--soft);font-size:13px;font-weight:500}
+.countRow.fixed b{font-size:14px;color:var(--soft);padding-right:12px}
+.stepper{display:flex;align-items:center;gap:5px}
+.stepper button,.stepper input{width:43px;min-height:43px;padding:0;text-align:center;border-radius:10px;touch-action:manipulation;font-size:22px}
+.stepper input{font-size:18px;font-variant-numeric:tabular-nums;color:var(--paper);background:#061a25;width:56px}
+.changed .stepper input{color:var(--mint);border-color:#47ba98}
+.stepper input[aria-invalid=true]{border-color:var(--red);color:var(--red)}
+.countFoot>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:2px}
+.countFoot button{padding:9px 4px;min-height:47px;font-size:15px}
+.countFoot p{margin-bottom:10px;color:var(--soft);text-align:center;font-size:13px}
+.countFoot p.invalid{color:var(--red);font-weight:700}
+@media(max-width:500px){
+ #modal.countEditor[open]{padding:15px 16px 19px;border-radius:20px}
+ .countEditor .stack{gap:10px}.countEditor .title{margin-bottom:4px}
+ .countTabs button{font-size:13px;padding:6px 7px;min-height:39px}
+ .countTabs b{font-size:12px}
+ .countRow{grid-template-columns:61px 1fr auto;gap:9px;min-height:60px}
+ .countRow label,.countRow.fixed p{font-size:14px}.countRow small{font-size:12px}
+ .stepper{gap:3px}.stepper button,.stepper input{width:39px;min-height:42px}.stepper input{width:47px;font-size:16px}
+ .tileChoice{font-size:14px;gap:5px}.tileChoice b{font-size:13px}
+ .countInfo p,.countFoot p{font-size:13px}
+}
+@media(max-width:367px){
+ #modal.countEditor[open]{padding:12px}
+ .countRow{gap:6px;grid-template-columns:51px 1fr auto}
+ .stepper button{width:34px}.stepper input{width:40px}
+ .countTabs button{font-size:12px;padding:4px;gap:1px}
+ .countRow label,.countFoot button{font-size:13px}
+ .countRow small,.countInfo p,.countFoot p{font-size:12px}
+ .countSum b{font-size:19px}.countSum span{font-size:12px}
+ .tileChoice{padding:9px}.tileChoice b{font-size:12px}
+}
+@media(max-height:525px) and (min-width:660px){
+ #modal.countEditor[open]{width:min(97vw,880px);padding:10px 17px 16px}
+ .countEditor .title{margin-bottom:6px}.countEditor .title h2{font-size:22px}
+ .countEditor .stack{grid-template-columns:1fr 1.12fr;grid-template-rows:auto auto 1fr;gap:8px 18px}
+ .countRows{grid-column:2;grid-row:1/4}.countFoot{align-self:end}
+ .countTabs button{min-height:32px;font-size:12px;padding:3px 6px}
+ .countFoot p,.countInfo p{margin:0;font-size:12px}.countFoot p{margin-bottom:4px}
+ .countFoot button{min-height:37px;font-size:13px;padding:4px}
+ .countRow{grid-template-columns:53px 1fr auto;gap:6px;min-height:54px}
+ .countRow label{font-size:14px}.stepper button{width:36px}.stepper input{width:46px}
+}
+@media(max-height:330px),(max-height:480px) and (max-width:659px){
+ #modal.countEditor[open]{display:block;overflow:auto}
+ .countEditor .stack{display:flex;flex-direction:column}.countRows{overflow:visible}
+}
+
+@media(min-width:501px) and (min-height:526px) and (max-height:890px){
+ .countRow{grid-template-columns:66px 1fr auto;min-height:clamp(53px,calc((94dvh - 363px) / 7),65px);padding:4px 2px}
+}
+@media(max-height:355px) and (min-width:660px){
+ .countEditor .title{margin:0}
+ .countFoot p,.countInfo p{font-size:11px}
+ .countSum b{font-size:18px}
+ .countEditor .stack{gap:5px 12px}
+}

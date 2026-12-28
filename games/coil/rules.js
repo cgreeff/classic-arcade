@@ -35,16 +35,54 @@ const Coil=(()=>{
  const previous={start:1,b10:10,b5:7,b3:8,b6:8,b7:4,b11:3,a10:2,a5:1,a3:2,a6:2,a7:1,a11:1,
    i10:3,i5:2,i3:2,i6:2,i7:1,i11:1,h10:5,h5:4,h3:4,h6:4,h7:3,h11:2,c1:2,c2:2,c3:2,t:1};
  const originalDeal=Object.keys(previous).flatMap(id=>Array(previous[id]).fill(id));
- const deck=s=>s&&!s.setVersion?originalDeal:full;
+ // Only drawable pieces are customizable. The center tile is placed separately.
+ const ids=Object.keys(types).filter(id=>id!=='start');
+ const defaults=Object.freeze(Object.fromEntries(ids.map(id=>[id,types[id].count])));
+ const maxTiles=250;
+ const isOpener=id=>!!types[id].forms[0].b&&id[0]!=='i';
+ function checkCounts(counts){
+   if(!counts||typeof counts!=='object'||Array.isArray(counts)||Object.keys(counts).length!==ids.length)
+     return {error:'Check all tile counts or restore defaults.'};
+   let total=1,bodies=0,custom=false;
+   for(const id of ids){
+     const n=counts[id];
+     if(!Object.hasOwn(counts,id)||!Number.isSafeInteger(n)||n<0||n>=maxTiles)
+       return {error:'Use whole numbers from 0 to '+(maxTiles-1)+'.'};
+     total+=n;
+     if(isOpener(id))bodies+=n;
+     if(n!==defaults[id])custom=true;
+   }
+   const error=total<15?'Use at least 15 tiles for the starter and two racks.':
+     total>maxTiles?'Reduce the total to '+maxTiles+' tiles or fewer.':
+     bodies<2?'Add at least two healthy bodies so both players can start.':'';
+   return {total,bodies,custom,error};
+ }
+ function expand(counts){
+   const {error,custom}=checkCounts(counts);
+   if(error)throw new RangeError(error);
+   return custom?['start',...ids.flatMap(id=>Array(counts[id]).fill(id))]:full;
+ }
+ const deck=s=>s?.tileCounts?expand(s.tileCounts):s&&!s.setVersion?originalDeal:full;
  const face=(id,r=0)=>types[id].forms[r];
  const tile=(id,r,p)=>({...face(id,r),r,p});
  function shuffle(a,random=Math.random){
    for(let i=a.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
    return a;
  }
- function start(first=0,random=Math.random,swapAny=false){
-   const bag=shuffle(full.slice(1),random);
-   return {setVersion:2,swapAny,turn:first,first,ply:0,passes:0,racks:[bag.splice(0,7),bag.splice(0,7)],bag,
+ function start(first=0,random=Math.random,swapAny=false,counts=defaults){
+   const set=expand(counts),bag=shuffle(set.slice(1),random);
+   // Tiny sets cannot fund a redraw. If an opening body is missing, swap one
+   // in from the bag or the other rack without taking its last playable body.
+   if(bag.length<21){
+     for(const offset of [0,7]){
+       if(bag.slice(offset,offset+7).some(isOpener))continue;
+       const other=7-offset,keep=bag.findIndex((id,i)=>i>=other&&i<other+7&&isOpener(id));
+       const source=bag.findIndex((id,i)=>i!==keep&&isOpener(id));
+       const target=offset+Math.floor(random()*7);
+       [bag[target],bag[source]]=[bag[source],bag[target]];
+     }
+   }
+   return {setVersion:2,tileCounts:{...counts},swapAny,turn:first,first,ply:0,passes:0,racks:[bag.splice(0,7),bag.splice(0,7)],bag,
      board:{'0,0':tile('start',0,-1)},score:[0,0],last:null};
  }
  function inspect(board){
@@ -204,6 +242,6 @@ const Coil=(()=>{
  function privateView(s,seat){
    return {...s,racks:s.racks.map((r,i)=>i===seat?r:Array(r.length).fill(null)),bag:{length:s.bag.length}};
  }
- return {dirs,opp,adj,types,full,deck,start,opening,moves,apply,finish,same,face,tile,inspect,lay,privateView};
+ return {dirs,opp,adj,types,full,deck,defaults,checkCounts,maxTiles,start,opening,moves,apply,finish,same,face,tile,inspect,lay,privateView};
 })();
 if(typeof module!=='undefined')module.exports=Coil;
