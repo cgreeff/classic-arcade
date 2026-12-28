@@ -1,5 +1,10 @@
 const GAMES = [
   {
+    id: "coil", title: "Snakes of Wrath", genre: "1–2 players · Local & online", art: ["coil", "coil-table"],
+    description: "Build and steal snakes in a race to 13. Try the tutorial, face four computer levels or invite a friend to a private table.",
+    play: "games/coil/index.html", download: "downloads/coil.zip"
+  },
+  {
     id: "runner", title: "Runner", genre: "1–4 players", art: ["runner", "runner-four"],
     description: "Pick a color and play tag, race through checkpoints or steal the flag. Bring friends or add bots.",
     play: "runner-original.html", download: "runner-original.zip",
