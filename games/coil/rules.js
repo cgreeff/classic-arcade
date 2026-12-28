@@ -10,23 +10,41 @@ const Coil=(()=>{
    const make=(b,h)=>({id,b,h,ports:b|h,tag:id[0]});
    types[id]={count,forms:[make(b,h),make(rot(b),rot(h))]};
  }
- // The booklet shows the total and examples but no per-shape inventory.
+ // The publisher gives a total of 90, not a distribution. Counts are a reconstruction.
+ // Keep legacy IDs readable so a saved match never changes a tile or loses its rack.
  add('start',0,15,1);
- for(const [mask,count,armor,wounds] of [[10,10,2,3],[5,7,1,2],[3,8,2,2],[6,8,2,2],[7,4,1,1],[11,3,1,1]]){
+ const runs=[
+   // Edges  regular  armored  wounds
+   [10,        6,       2,      2],
+   [ 5,        4,       1,      1],
+   [ 3,        9,       3,      5],
+   [ 6,        8,       3,      3],
+   [ 7,        4,       3,      1],
+   [11,        3,       1,      1]
+ ];
+ for(const [mask,count,armor,wounds] of runs){
    add('b'+mask,mask,0,count);add('a'+mask,mask,0,armor);add('i'+mask,mask,0,wounds);
  }
- for(const [mask,count] of [[10,5],[5,4],[3,4],[6,4],[7,3],[11,2]])add('h'+mask,0,mask,count);
- add('c1',6,8,2);add('c2',3,8,2);add('c3',5,8,2);add('t',0,0,1);
+ // One continuous, black-bellied junction. No matching injury tile.
+ add('a15',15,0,3);
+ for(const [mask,count] of [[10,4],[5,3],[7,2],[11,4],[15,2]])add('h'+mask,0,mask,count);
+ add('c1',6,8,3);add('c2',3,8,5);add('c4',5,10,2);add('t',0,0,1);
+ add('h3',0,3,0);add('h6',0,6,0);add('c3',5,8,0);
  const full=Object.keys(types).flatMap(id=>Array(types[id].count).fill(id));
+ if(full.length!==90||full[0]!=='start')throw Error('Check the tile inventory');
+ const previous={start:1,b10:10,b5:7,b3:8,b6:8,b7:4,b11:3,a10:2,a5:1,a3:2,a6:2,a7:1,a11:1,
+   i10:3,i5:2,i3:2,i6:2,i7:1,i11:1,h10:5,h5:4,h3:4,h6:4,h7:3,h11:2,c1:2,c2:2,c3:2,t:1};
+ const originalDeal=Object.keys(previous).flatMap(id=>Array(previous[id]).fill(id));
+ const deck=s=>s&&!s.setVersion?originalDeal:full;
  const face=(id,r=0)=>types[id].forms[r];
  const tile=(id,r,p)=>({...face(id,r),r,p});
  function shuffle(a,random=Math.random){
    for(let i=a.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
    return a;
  }
- function start(first=0,random=Math.random){
+ function start(first=0,random=Math.random,swapAny=false){
    const bag=shuffle(full.slice(1),random);
-   return {turn:first,first,ply:0,passes:0,racks:[bag.splice(0,7),bag.splice(0,7)],bag,
+   return {setVersion:2,swapAny,turn:first,first,ply:0,passes:0,racks:[bag.splice(0,7),bag.splice(0,7)],bag,
      board:{'0,0':tile('start',0,-1)},score:[0,0],last:null};
  }
  function inspect(board){
@@ -91,7 +109,7 @@ const Coil=(()=>{
          for(const k in group){
            const g=group[k],v=board[k];
            if(v.b!==b||v.h||g.p===-1)continue;
-           const hurt=tag==='i'&&v.tag==='b'&&!v.healed&&g.p!==p&&!g.closed;
+           const hurt=tag==='i'&&v.tag==='b'&&!v.healed&&g.p!==p&&(s.setVersion?g.open>0:!g.closed);
            const heal=tag!=='i'&&v.tag==='i'&&g.p===p;
            if(!hurt&&!heal)continue;
            out.push({...base,k,action:hurt?'Injure':'Heal',size:g.size,open:g.open,
@@ -124,6 +142,9 @@ const Coil=(()=>{
            let wounds=0,ends=bits(b)-2*contacts-head;
            m.size=1;
            for(const g of linked){
+             // A stray stays still until a head is played directly on its path.
+             // A terminal elsewhere on a mixed tile belongs to a different path.
+             if(s.setVersion&&g.p===-1&&!capped.has(g))continue places;
              if(g.p===1-p){
                if(!own)continue places;
                m.taken+=g.size;
@@ -153,10 +174,9 @@ const Coil=(()=>{
        }
      }
    });
-   if(!out.length){
-     out.push({action:'Pass'});
-     if(hand.length&&s.bag.length>=hand.length)out.push({action:'Exchange'});
-   }
+   const blocked=!out.length;
+   if(blocked)out.push({action:'Pass'});
+   if((blocked||s.swapAny)&&hand.length&&s.bag.length>=hand.length)out.push({action:'Exchange'});
    return out;
  }
  const same=(a,b)=>!!a&&!!b&&a.slot===b.slot&&a.r===b.r&&a.k===b.k&&a.action===b.action;
@@ -184,6 +204,6 @@ const Coil=(()=>{
  function privateView(s,seat){
    return {...s,racks:s.racks.map((r,i)=>i===seat?r:Array(r.length).fill(null)),bag:{length:s.bag.length}};
  }
- return {dirs,opp,adj,types,full,start,opening,moves,apply,finish,same,face,tile,inspect,lay,privateView};
+ return {dirs,opp,adj,types,full,deck,start,opening,moves,apply,finish,same,face,tile,inspect,lay,privateView};
 })();
 if(typeof module!=='undefined')module.exports=Coil;

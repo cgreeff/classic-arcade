@@ -19,7 +19,7 @@ const Rooms=(()=>{
    let data;
    try{
      const res=await fetch('https://'+project+'/functions/v1/coil',{method:'POST',headers:{apikey,'content-type':'application/json'},
-         body:JSON.stringify({...args,op,token:credential()}),signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer',keepalive:op==='leave'});
+         body:JSON.stringify({...args,op,clientSet:2,token:credential()}),signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer',keepalive:op==='leave'});
      if(!res.ok)throw Error();
      data=await res.json();
    }catch{throw Error('Couldn’t reach the room service. Check your connection and retry.')}

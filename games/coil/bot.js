@@ -1,8 +1,10 @@
 // No bag peeking. Hard and Expert model a possible reply from a sample of the printed pieces.
 function think(s,level){
-  const {moves,inspect,full,lay}=Coil;
-  const meta=inspect(s.board),list=moves(s,s.racks[s.turn],meta);
-  if(!list[0]?.k)return list.at(-1);
+  const {moves,inspect,deck,lay}=Coil;
+  const meta=inspect(s.board),actions=moves(s,s.racks[s.turn],meta),list=actions.filter(m=>m.k);
+  if(!list.length)return actions.at(-1);
+  const exchange=actions.find(m=>m.action==='Exchange');
+  if(exchange&&list.every(m=>m.action==='Rogue')&&s.last?.action!=='Exchange')return exchange;
   const p=s.turn,rnd=Math.random;
   if(level===0&&rnd()<.55)return list[Math.floor(rnd()*list.length)];
   const rank=(m,side)=>{
@@ -11,7 +13,7 @@ function think(s,level){
     if(m.action==='Injure')return 4.5+1.8*m.size+(m.open===1?1.5:0);
     if(m.action==='Heal')return 4+1.8*m.size+5*m.gain;
     const val=m.gain*5.2+m.taken*4+m.claimed*1.9;
-    const shape=m.id[0]==='a'?.9:0;
+    const shape=['a','c'].includes(m.id[0])?.9:0;
     if(m.action==='Rogue')return m.id[0]==='h'?.9:.35;
     if(m.action==='Todd')return 6.2;
     return val+shape+2.1+(m.size>1&&m.open===1?2.7:0)+Math.min(2,m.size*.5)-Math.max(0,m.open-1)*.8;
@@ -24,7 +26,7 @@ function think(s,level){
   }
   const top=[...best.values()].sort((a,b)=>b.v-a.v);
   if(level<2||top[0].v>=500)return top[0].m;
-  const high=level===3, pool=full.slice(1),known=s.racks[p].concat(Object.values(s.board).map(t=>t.id));
+  const high=level===3, pool=deck(s).slice(1),known=s.racks[p].concat(Object.values(s.board).map(t=>t.id));
   known.forEach(id=>{const i=pool.indexOf(id);if(i>=0)pool.splice(i,1)});
   const sample=high?[...new Set(pool)]:Array.from({length:7},()=>pool[Math.floor(rnd()*pool.length)]).filter(Boolean);
   const search=top.slice(0,high?16:7);
@@ -47,7 +49,7 @@ function think(s,level){
   return search.sort((a,b)=>b.v-a.v)[0].m;
 }
 if(typeof importScripts==='function'){
-  importScripts('rules.js');
+  importScripts('rules.js?v=3');
   onmessage=e=>postMessage(think(e.data.state,e.data.level));
 }
 if(typeof module!=='undefined')module.exports=think;
